@@ -1,6 +1,7 @@
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { loadSeason } from './publish-race-winner-prediction.ts';
+import { fetchPredictionJolpica } from './prediction-jolpica.ts';
 import { loadPreRaceObservations } from './prediction-history.ts';
 import { selectPredictionTarget } from '../src/utils/currentRacePrediction.ts';
 import { fetchPreRacePredictionObservation } from '../src/api/preRacePredictionInputs.ts';
@@ -15,7 +16,11 @@ async function main() {
   const target = selectPredictionTarget(races);
   if (!target) return;
   const latest = races.filter((race) => race.results.length >= 15 && race.results.some((row) => row.position === 1)).sort((a, b) => b.round - a.round)[0];
-  const result = await fetchPreRacePredictionObservation({ ...target, expectedFieldSize: target.qualifying.length >= 15 ? target.qualifying.length : latest?.results.length });
+  const result = await fetchPreRacePredictionObservation({
+    ...target, expectedFieldSize: target.qualifying.length >= 15 ? target.qualifying.length : latest?.results.length,
+  }, {
+    fetcher: (url, options) => new URL(url).hostname === 'api.jolpi.ca' ? fetchPredictionJolpica(url, options) : fetch(url, options),
+  });
   let changed = false;
   if (result.observation) {
     const previous = loadPreRaceObservations(season, target.round);

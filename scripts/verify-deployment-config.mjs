@@ -21,8 +21,16 @@ if (!securityRoute?.headers?.['Content-Security-Policy']
 if (apiProxyIndex < 0 || apiProxyIndex > filesystemIndex) {
   failures.push('the same-origin F1 API proxy must run before filesystem/SPA fallback');
 }
-if (apiProxyRoute?.headers?.['Cache-Control'] !== 'public, s-maxage=300, stale-while-revalidate=86400') {
-  failures.push('public F1 API responses must use a bounded shared edge cache');
+if (apiProxyRoute?.dest !== 'https://api.jolpi.ca/ergast/f1/$1'
+  || !apiProxyRoute.transforms?.some(transform => transform.type === 'request.headers'
+  && transform.op === 'set' && typeof transform.target?.key === 'string'
+  && transform.target.key.toLowerCase() === 'user-agent'
+  && /^FormularOneWeb-Proxy\/\d+\.\d+$/.test(transform.args))) {
+  failures.push('the F1 proxy must identify itself to Jolpica independently of the caller');
+}
+if (apiProxyRoute?.headers?.['x-vercel-enable-rewrite-caching'] !== '1'
+  || Object.keys(apiProxyRoute.headers).some(header => /^(?:(?:vercel-)?cdn-)?cache-control$/i.test(header))) {
+  failures.push('the F1 proxy must respect upstream caching directives, including errors');
 }
 if (filesystemIndex < 0
   || missingAssetIndex <= filesystemIndex

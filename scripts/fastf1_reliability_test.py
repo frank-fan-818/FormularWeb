@@ -89,6 +89,53 @@ class RequestTests(unittest.TestCase):
         self.assertEqual(parse_diagnostic(stderr)['requests'][0]['url'], 'https://example.com/timing')
 
 
+class SourceFallbackTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        spec = importlib.util.spec_from_file_location('race_export_test_target', Path(__file__).with_name('export-fastf1-race-data.py'))
+        cls.exporter = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.exporter)
+
+    def test_uses_openf1_only_when_archive_cannot_supply_a_snapshot(self):
+        args = Namespace(source='auto')
+        diagnostics = RequestDiagnostics()
+        with patch.object(self.exporter, 'export_session') as export:
+            self.exporter.export_selected_source(args, diagnostics)
+            export.assert_called_once_with(args, diagnostics, 'f1archive')
+        with patch.object(self.exporter, 'export_session', side_effect=[requests.ConnectionError(), None]) as export:
+            self.exporter.export_selected_source(args, diagnostics)
+            self.assertEqual([call.args[-1] for call in export.call_args_list], ['f1archive', 'openf1'])
+
+    def test_keeps_pending_distinct_from_a_provider_outage(self):
+        args = Namespace(source='auto')
+        diagnostics = RequestDiagnostics()
+        errors = [self.exporter.ArchivePending(), self.exporter.OpenF1Pending()]
+        with patch.object(self.exporter, 'export_session', side_effect=errors):
+            with self.assertRaises(self.exporter.ArchivePending):
+                self.exporter.export_selected_source(args, diagnostics)
+        errors = [requests.ConnectionError(), self.exporter.OpenF1Pending()]
+        with patch.object(self.exporter, 'export_session', side_effect=errors):
+            with self.assertRaises(requests.ConnectionError):
+                self.exporter.export_selected_source(args, diagnostics)
+
+    def test_preserves_verified_archive_gaps_when_openf1_cannot_supply_data(self):
+        args = Namespace(source='auto')
+        diagnostics = RequestDiagnostics()
+
+        def export(_args, report, source):
+            if source == 'f1archive':
+                report.category = 'incomplete_snapshot'
+                report.missing_fields = ['lapTimeSeries']
+                raise self.exporter.SnapshotIncomplete()
+            raise self.exporter.OpenF1Pending()
+
+        with patch.object(self.exporter, 'export_session', side_effect=export):
+            with self.assertRaises(self.exporter.SnapshotIncomplete):
+                self.exporter.export_selected_source(args, diagnostics)
+        self.assertEqual(diagnostics.category, 'provider_incomplete')
+        self.assertEqual(diagnostics.missing_fields, ['lapTimeSeries'])
+
+
 class StagingTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

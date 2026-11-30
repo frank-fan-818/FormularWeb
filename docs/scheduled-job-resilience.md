@@ -1,5 +1,42 @@
 # Scheduled data job recovery
 
+## November 2026 failure investigation
+
+The 250 most recent GitHub Actions runs inspected on November 30 contained 53
+FastF1 failures in 53 runs, 15 prediction refresh failures in 19, 12 prediction
+publication failures in 65, 19 FIA refresh failures in 64, 14 production health
+failures in 40, and two roster audit failures in two. Scheduled samples were
+attributed to the repository owner. GitHub can send a notification for each
+failed run, so a single persistent dependency failure can generate several
+messages as independent schedules keep running.
+
+- FastF1 runs [46292688899](https://github.com/frank-fan-818/FormularWeb/actions/runs/46292688899)
+  and [46329482239](https://github.com/frank-fan-818/FormularWeb/actions/runs/46329482239)
+  show Windows checkout failing against an unavailable loopback proxy. Run
+  [46239409216](https://github.com/frank-fan-818/FormularWeb/actions/runs/46239409216)
+  also shows missing files on the legacy timing mirror for several rounds.
+- Prediction runs [46283062750](https://github.com/frank-fan-818/FormularWeb/actions/runs/46283062750)
+  and [44918873290](https://github.com/frank-fan-818/FormularWeb/actions/runs/44918873290),
+  FIA run [46334160292](https://github.com/frank-fan-818/FormularWeb/actions/runs/46334160292),
+  and roster audit [45180416385](https://github.com/frank-fan-818/FormularWeb/actions/runs/45180416385)
+  show upstream HTTP rejections. An uncached Jolpica read returned 403 with the
+  default Node identity and 200 with an identified client. Prediction also hit a
+  429 while collecting concurrent paginated inputs. Scheduled callers identify
+  the project explicitly and prediction requests are paced. [Jolpica request guidance](https://github.com/jolpica/jolpica-f1/blob/main/docs/README.md#custom-user-agent)
+- In health run [46307684157](https://github.com/frank-fan-818/FormularWeb/actions/runs/46307684157),
+  the release checks passed and the season proxy failed. A direct production
+  probe verified HTTP 403 served from the Vercel cache. The proxy identifies its
+  upstream requests and lets Vercel honor Jolpica's own cache directives. The
+  health summary records the HTTP status and still requires valid season data.
+  [Vercel transform rules](https://vercel.com/docs/project-configuration/vercel-json#routes)
+
+After this change reaches the default branch and production, verify the scheduled
+workflow summaries and run the production probe against the released origin.
+Review FastF1 per-session evidence after the next race and confirm deferred
+sessions publish when the providers have data.
+
+## Calendar and storage retries
+
 Prediction and FIA race-window checks request the season calendar with a 30-second
 timeout and up to four attempts, waiting 5, 15 and 30 seconds between transient
 failures. HTTP 408, 429, 5xx and network/timeouts are retryable; authentication,
@@ -13,11 +50,12 @@ are rejected. Run summaries record the source, original fetch time and eligibili
 fallback also emits a warning. The first run has no fallback until a live fetch
 succeeds. Cache eviction or sustained outages still produce a failed run.
 
-This cache determines whether work is due, not what data to publish. Eligible
-publishers still validate live source data and report failures. Manual prediction
-dispatch and explicit FIA rounds retain their existing window bypass, after input
-validation. Race dates may change within the fallback window; the next successful
-live fetch replaces the calendar.
+The calendar determines when work is due. FIA uses the same validated calendar to
+identify races and independently validates each official FIA document before
+publishing. Prediction publication still validates its live results and entries.
+Manual prediction dispatch and explicit FIA rounds bypass the date window after
+input validation. Race dates may change within the fallback window. The next
+successful live fetch replaces the calendar.
 
 FastF1 private storage listing, downloads and explicitly upserting uploads retry
 transient failures with the same bounded backoff. Permission errors are not retried.

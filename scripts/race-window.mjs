@@ -2,6 +2,7 @@ import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { isTransient, retryTransient } from './automation-retry.mjs';
+import { fetchJolpica } from './jolpica-fetch.mjs';
 
 export function validateCalendar(payload, season) {
   const table = payload?.MRData?.RaceTable;
@@ -21,7 +22,7 @@ export function validateCalendar(payload, season) {
 
 async function requestCalendar(season) {
   return retryTransient(async () => {
-    const response = await fetch(`https://api.jolpi.ca/ergast/f1/${season}.json?limit=100`, {
+    const response = await fetchJolpica(`https://api.jolpi.ca/ergast/f1/${season}.json?limit=100`, {
       signal: AbortSignal.timeout(30000),
     });
     if (!response.ok) {
@@ -63,7 +64,8 @@ async function main() {
   if (round && (!/^[1-9]\d*$/.test(round) || Number(round) > 40)) throw new Error('Invalid round');
   const output = async value => { if (process.env.GITHUB_OUTPUT) await appendFile(process.env.GITHUB_OUTPUT, value); };
   await output(`season=${season}\n`);
-  if (process.env.EVENT_NAME === 'workflow_dispatch' && (mode === 'prediction' || round)) {
+  const manual = process.env.EVENT_NAME === 'workflow_dispatch';
+  if (manual && mode === 'prediction') {
     await output('eligible=true\nsource=manual\n');
     return;
   }
@@ -79,8 +81,8 @@ async function main() {
   } else {
     process.stdout.write('::warning::Live calendar unavailable after retries; using validated calendar less than 24 hours old.\n');
   }
-  const eligible = isEligible(result.races, mode, now);
-  await output(`eligible=${eligible}\nsource=${result.source}\n`);
+  const eligible = (manual && Boolean(round)) || isEligible(result.races, mode, now);
+  await output(`eligible=${eligible}\nsource=${result.source}\ncalendar=${file}\n`);
   if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY,
     `### Race window (${mode})\nCalendar source: ${result.source}; fetched: ${new Date(result.snapshot.fetchedAt).toISOString()}; eligible: ${eligible}.\n`);
 }

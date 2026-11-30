@@ -16,6 +16,7 @@ jobs:
   discover:
     name: Discover roster media gaps
     runs-on: ubuntu-latest
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -24,4 +25,9 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
       - name: Compare the live roster with the checked-in media manifest
-        run: npm run media:discover
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
+            node scripts/sync-f1-media.mjs --discover-only --report-only
+          else
+            npm run media:discover
+          fi

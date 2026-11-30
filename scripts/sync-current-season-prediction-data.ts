@@ -2,11 +2,11 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fetchPaginatedRaceTable } from '../src/api/jolpicaRacePagination.ts';
 import { buildPredictionSeasonSnapshot, type PredictionSeasonApiData } from '../src/utils/currentSeasonPredictionData.ts';
+import { fetchPredictionJolpica, jolpicaRetryAfterMs } from './prediction-jolpica.ts';
 
 const JOLPICA_BASE_URL = 'https://api.jolpi.ca/ergast/f1';
 const REQUEST_TIMEOUT_MS = 15_000;
 const MAX_ATTEMPTS = 3;
-let nextRequestAt = 0;
 
 interface ParsedArgs { season: number; fromSeason: number; output: string; check: boolean; }
 
@@ -47,16 +47,10 @@ async function fetchRaceTable(endpoint: string, optional = false): Promise<unkno
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
     try {
       return await fetchPaginatedRaceTable(endpoint, async (pageEndpoint) => {
-        // Reserve slots across concurrent session loaders and pagination requests.
-        const requestAt = Math.max(Date.now(), nextRequestAt);
-        nextRequestAt = requestAt + 1_100;
-        await new Promise((resolve) => setTimeout(resolve, requestAt - Date.now()));
-        const response = await fetch(`${JOLPICA_BASE_URL}${pageEndpoint}`, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+        const response = await fetchPredictionJolpica(`${JOLPICA_BASE_URL}${pageEndpoint}`, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
         if (!response.ok) {
-          const retryAfter = response.headers.get('retry-after');
-          const retryMs = retryAfter && /^\d+$/.test(retryAfter) ? Number(retryAfter) * 1000 : Date.parse(retryAfter || '') - Date.now();
           throw Object.assign(new Error(`HTTP ${response.status}`), { status: response.status,
-            retryAfterMs: Number.isFinite(retryMs) && retryMs > 0 ? retryMs : response.status === 429 ? 30_000 : 0 });
+            retryAfterMs: jolpicaRetryAfterMs(response) });
         }
         return response.json();
       });
@@ -70,7 +64,7 @@ async function fetchRaceTable(endpoint: string, optional = false): Promise<unkno
         throw new Error(`Jolpica request failed after ${MAX_ATTEMPTS} attempts: ${endpoint}`, { cause: error });
       }
       const retryAfterMs = error instanceof Error && 'retryAfterMs' in error ? Number(error.retryAfterMs) : 0;
-      const delayMs = Math.max(500 * (2 ** (attempt - 1)), Math.min(retryAfterMs || 0, 120_000));
+      const delayMs = Math.max(500 * (2 ** (attempt - 1)), retryAfterMs);
       log('retry', { endpoint, attempt, delayMs });
       await new Promise((resolve) => setTimeout(resolve, delayMs));
     }

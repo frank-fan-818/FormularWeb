@@ -1,6 +1,6 @@
 import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { nextHealth } from './fastf1-publication.mjs';
+import { nextHealth, providerDelayAlert } from './fastf1-publication.mjs';
 import { options, privateStore, storageError, listAll } from './private-fastf1-store.mjs';
 
 const args = options();
@@ -36,10 +36,14 @@ health.runId = process.env.GITHUB_RUN_ID || null;
 health.runAttempt = process.env.GITHUB_RUN_ATTEMPT || null;
 health.steps = steps;
 health.database = database;
-health.pipelineFailed = process.env.FASTF1_PIPELINE_FAILED === 'true'
-  || Object.values(steps).includes('failure') || !manifest.generatedAt || !report.generatedAt
+const invalidReports = !manifest.generatedAt || !report.generatedAt || !publication.generatedAt
   || !database.generatedAt || Boolean(database.fatal) || database.failed.length > 0
   || publication.failed.length > 0 || (publication.rejected || []).length > 0;
+health.pipelineFailed = process.env.FASTF1_PIPELINE_FAILED === 'true'
+  || Object.values(steps).includes('failure') || invalidReports;
+const delayAlert = store && !invalidReports && process.env.GITHUB_EVENT_NAME === 'schedule'
+  ? providerDelayAlert(previous, health, manifest, report, steps, now) : null;
+if (delayAlert) health.providerDelayAlert = delayAlert;
 health.consecutiveRunFailures = health.pipelineFailed || Object.values(health.sessions).some((s) => s.consecutiveFailures > 0)
   ? (previous.consecutiveRunFailures || 0) + 1 : 0;
 health.publication = publication;
@@ -52,12 +56,14 @@ const lines = [
   `Checked: ${now}. Consecutive failing runs: ${health.consecutiveRunFailures}.`,
   `Storage published: ${publication.published.length}; failed: ${publication.failed.length}. Pipeline failure: ${health.pipelineFailed}.`,
   `Database imported: ${database.imported}; failed: ${database.failed.length}; recovered after retry: ${database.recovered.length}.`,
+  ...(delayAlert === 'repeat' ? ['Previously reported overdue provider data is still incomplete. Scheduled polling continues; reminders are issued after 24 hours.'] : []),
   '',
   '| Pipeline step | Outcome |',
   '| --- | --- |',
   ...Object.entries(steps).map(([step, outcome]) => `| ${step} | ${outcome} |`),
   '',
   ...(!database.generatedAt ? ['Database report missing: inspect the database step log.', ''] : []),
+  ...(!publication.generatedAt ? ['Storage publication report missing: inspect the Storage step log.', ''] : []),
   ...(database.fatal ? [`Database import aborted: ${database.fatal.code}; HTTP ${database.fatal.status ?? '-'}.`, ''] : []),
   '| Database session | Code | HTTP status (0 = transport failure) | Attempts |',
   '| --- | --- | --- | --- |',
@@ -72,6 +78,10 @@ const lines = [
 ];
 // Endpoint metadata only: never include request headers, response bodies or exception messages.
 for (const result of report.results || []) {
+  if (result.status === 'pending') {
+    lines.push(`- ${result.round}/${result.session}: awaiting complete provider data.`);
+    continue;
+  }
   if (result.status !== 'failed') continue;
   lines.push(`### ${result.round}/${result.session}: ${result.diagnostic?.category || 'exporter_error'}`, '');
   lines.push(`Missing: ${(result.diagnostic?.missingFields || []).join(', ') || '-'}`, '');
@@ -87,4 +97,7 @@ if (store) {
   const { error } = await store.upload(key, JSON.stringify(health), { contentType: 'application/json', cacheControl: '0', upsert: true });
   if (error) throw storageError('Save health history', error);
 }
-if (failures.length || health.pipelineFailed || publication.failed.length) process.exitCode = 1;
+if (delayAlert === 'repeat') {
+  if (process.env.GITHUB_OUTPUT) await appendFile(process.env.GITHUB_OUTPUT, 'repeated_provider_delays=true\n');
+  process.stdout.write('\n::warning::Previously reported overdue provider data is still incomplete.\n');
+} else if (failures.length || health.pipelineFailed || publication.failed.length) process.exitCode = 1;

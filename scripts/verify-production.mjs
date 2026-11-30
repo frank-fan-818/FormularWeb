@@ -9,7 +9,7 @@ await writeFile('artifacts/production/verification.json', JSON.stringify(report,
 const summary = [`Production verification: ${report.status}`, `Origin: ${report.origin}`,
   `Availability: ${report.availability}`,
   `Release: ${report.release?.version || 'unverified'} / ${report.release?.buildId || 'unverified'}`,
-  ...report.checks.map(check => `${check.passed ? 'PASS' : 'FAIL'} ${check.id}`)].join('\n');
+  ...report.checks.map(check => `${check.passed ? 'PASS' : 'FAIL'} ${check.id}${!check.passed && check.httpStatus ? ` (HTTP ${check.httpStatus})` : ''}`)].join('\n');
 process.stdout.write(summary + '\n');
 if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, `\n\`\`\`text\n${summary}\n\`\`\`\n`);
 if (report.status !== 'pass') process.exitCode = 1;

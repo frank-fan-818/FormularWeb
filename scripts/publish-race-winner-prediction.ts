@@ -10,6 +10,7 @@ import type { PredictionSeasonRaceData } from '../src/types/predictionData.ts';
 import type { RacePredictionModelArtifact, PhasePredictionModel } from '../src/types/racePredictionModel.ts';
 import { buildPhaseCandidates, eligiblePredictionHistory, PREDICTION_FEATURE_SCHEMA_VERSION, predictPhaseRace, selectPhaseModel } from '../src/utils/racePredictionTraining.ts';
 import { loadPredictionHistory, loadPreRaceObservations } from './prediction-history.ts';
+import { fetchPredictionJolpica, jolpicaRetryAfterMs } from './prediction-jolpica.ts';
 import { latestPreRaceObservation } from '../src/utils/racePredictionHistory.ts';
 import {
   getPredictionPhase,
@@ -69,10 +70,13 @@ function normalizeId(value: unknown): string {
 
 async function fetchRaces(endpoint: string): Promise<JsonRecord[]> {
   return fetchPaginatedRaceTable(endpoint, (pageEndpoint) => withRetry(async (signal) => {
-    const response = await fetch(`${JOLPICA_BASE_URL}${pageEndpoint}`, {
+    const response = await fetchPredictionJolpica(`${JOLPICA_BASE_URL}${pageEndpoint}`, {
       signal,
     }).catch((cause: unknown) => { throw Object.assign(new Error('Network request failed while loading Jolpica'), { cause }); });
-    if (!response.ok) throw Object.assign(new Error(`Jolpica ${pageEndpoint} returned HTTP ${response.status}`), { status: response.status });
+    if (!response.ok) throw Object.assign(new Error(`Jolpica ${pageEndpoint} returned HTTP ${response.status}`), {
+      status: response.status,
+      retryAfterMs: jolpicaRetryAfterMs(response),
+    });
     return response.json();
   }, { timeoutMs: REQUEST_TIMEOUT_MS, maxRetries: 2 }));
 }
