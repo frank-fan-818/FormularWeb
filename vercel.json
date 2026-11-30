@@ -46,10 +46,16 @@
     {
       "src": "/f1-api/(.*)",
       "headers": {
-        "Cache-Control": "public, s-maxage=300, stale-while-revalidate=86400",
-        "x-vercel-enable-rewrite-caching": "1",
-        "Vercel-CDN-Cache-Control": "public, s-maxage=300, stale-while-revalidate=86400"
+        "x-vercel-enable-rewrite-caching": "1"
       },
+      "transforms": [
+        {
+          "type": "request.headers",
+          "op": "set",
+          "target": { "key": "user-agent" },
+          "args": "FormularOneWeb-Proxy/1.0"
+        }
+      ],
       "dest": "https://api.jolpi.ca/ergast/f1/$1"
     },
     {

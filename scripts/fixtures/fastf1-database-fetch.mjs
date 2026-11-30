@@ -1,10 +1,22 @@
 // Offline fixture: the real Supabase SDK still serializes requests and errors.
 import assert from 'node:assert/strict';
+import { readFile, writeFile, access } from 'node:fs/promises';
 const scenario = process.env.FASTF1_TEST_SCENARIO;
 const calls = new Map();
 globalThis.fetch = async (input, init) => {
   const url = new URL(String(input));
   assert.equal(url.origin, 'https://example.supabase.co');
+  if (scenario === 'provider-delay') {
+    if (url.pathname === '/storage/v1/object/list/fastf1-private') {
+      const exists = await access('persisted-health.json').then(() => true, () => false);
+      return Response.json(exists ? [{ name: 'all.json' }] : []);
+    }
+    assert.equal(url.pathname, '/storage/v1/object/fastf1-private/health/2026/all.json');
+    if (init.method === 'GET') return new Response(await readFile('persisted-health.json'));
+    assert.equal(init.method, 'POST');
+    await writeFile('persisted-health.json', init.body);
+    return Response.json({ Key: 'fastf1-private/health/2026/all.json' });
+  }
   assert.equal(url.pathname, '/rest/v1/fastf1_session_analytics');
   assert.equal(url.searchParams.get('on_conflict'), 'season,round,session');
   assert.equal(init.method, 'POST');

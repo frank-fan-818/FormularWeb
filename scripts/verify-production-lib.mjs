@@ -71,7 +71,7 @@ export async function verifyProduction({ baseUrl, expectedVersion, season = Stri
       && table.Races.every(race => race.season === season && /^\d+$/.test(race.round)
         && typeof race.raceName === 'string' && Number.isFinite(Date.parse(race.date)));
   } catch { /* A transport or upstream format failure never passes the data check. */ }
-  check('season_proxy', validSeason);
+  checks.push({ id: 'season_proxy', passed: validSeason, httpStatus: api?.status ?? null });
   const assetPath = home?.body.match(/<script\b[^>]*\bsrc=["'](\/assets\/[\w.-]+\.js)["']/i)?.[1];
   const asset = assetPath ? await request(assetPath) : null;
   check('hashed_asset', asset?.status === 200 && /(?:java|ecma)script/.test(asset.headers.get('content-type') || '')

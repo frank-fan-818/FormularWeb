@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { publishToSupabase } from '../../scripts/publish-race-winner-prediction';
+import { loadSeason, publishToSupabase } from '../../scripts/publish-race-winner-prediction';
 
 const mock = vi.hoisted(() => ({ createClient: vi.fn() }));
 vi.mock('@supabase/supabase-js', () => ({ createClient: mock.createClient }));
@@ -43,7 +43,43 @@ const publish = (postQuali = true) => publishToSupabase(
   [{ driverId: 'a', constructorId: 'x', rank: 1, probability: 1, score: 1, factors: [], winner: true }],
 );
 
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+it('identifies and paces every Jolpica page request, honoring Retry-After', async () => {
+  vi.useFakeTimers();
+  const race = { season: '2026', round: '1', raceName: 'Australian Grand Prix', date: '2026-03-08', time: '04:00:00Z' };
+  const requestTimes: number[] = [];
+  const resultRequestTimes: number[] = [];
+  const fetcher = vi.fn(async (input: string | URL, init?: RequestInit) => {
+    const userAgent = new Headers(init?.headers).get('user-agent');
+    if (!userAgent?.match(/^FormularOneWeb\/\d+\.\d+\.\d+/)) return new Response(null, { status: 403 });
+    const endpoint = new URL(input);
+    const offset = endpoint.searchParams.get('offset');
+    const isSchedule = endpoint.pathname.endsWith('/2026.json');
+    const isResults = endpoint.pathname.endsWith('/results.json');
+    requestTimes.push(Date.now());
+    if (isResults && offset === '0') {
+      resultRequestTimes.push(Date.now());
+      if (resultRequestTimes.length === 1) return new Response(null, { status: 429, headers: { 'Retry-After': '8' } });
+    }
+    const result = { position: offset === '0' ? '1' : '2', Driver: { driverId: `driver-${offset}` } };
+    return Response.json({ MRData: { limit: '1', offset, total: isSchedule ? '1' : isResults ? '2' : '0',
+      RaceTable: { Races: isSchedule ? [race] : isResults ? [{ ...race, Results: [result] }] : [] } } });
+  });
+  vi.stubGlobal('fetch', fetcher);
+
+  const pending = loadSeason(2026);
+  const [, [loaded]] = await Promise.all([vi.runAllTimersAsync(), pending]);
+
+  expect(loaded.results.map((row) => row.driverId)).toEqual(['driver-0', 'driver-1']);
+  expect(fetcher).toHaveBeenCalledTimes(7);
+  expect(resultRequestTimes[1] - resultRequestTimes[0]).toBeGreaterThanOrEqual(8000);
+  expect(requestTimes.slice(1).every((time, index) => time - requestTimes[index] >= 1100)).toBe(true);
+});
 describe('prediction publication recovery', () => {
   it('repairs a run whose candidates were never saved', async () => {
     const { candidateWrites: writes, modelWrites } = database([]);

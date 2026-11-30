@@ -72,6 +72,9 @@ def parse_args() -> argparse.Namespace:
         description="Batch export FastF1 analytics for all available race weekends.",
     )
     parser.add_argument("--season", type=int, required=True, help="Championship year")
+    parser.add_argument("--source", choices=("auto", "fastf1", "f1archive", "openf1"), default="fastf1")
+    parser.add_argument("--archive-grace-hours", type=float, default=0,
+                        help="Allow unarchived sessions this long after scheduled start in completed-only mode.")
     parser.add_argument(
         "--session",
         action="append",
@@ -184,7 +187,8 @@ def output_path(output_root: Path, season: int, round_number: int, session: str)
     return output_root / str(season) / str(round_number) / f"{session}.json"
 
 
-def build_export_command(args: argparse.Namespace, round_number: int, session: str) -> list[str]:
+def build_export_command(args: argparse.Namespace, round_number: int, session: str, scheduled_start=None,
+                         event_name: str = "") -> list[str]:
     command = [
         sys.executable,
         "scripts/export-fastf1-race-data.py",
@@ -196,12 +200,18 @@ def build_export_command(args: argparse.Namespace, round_number: int, session: s
         session,
         "--cache",
         args.cache,
+        "--source",
+        getattr(args, "source", "fastf1"),
         "--output",
         args.output,
         "--telemetry-samples",
         str(max(0, args.telemetry_samples)),
         "--require-complete",
     ]
+    if scheduled_start is not None:
+        command.extend(["--expected-start", scheduled_start.isoformat()])
+    if event_name:
+        command.extend(["--event-name", event_name])
 
     if session == "R":
         command.extend(["--telemetry-driver-count", str(max(0, args.telemetry_driver_count))])
@@ -211,7 +221,8 @@ def build_export_command(args: argparse.Namespace, round_number: int, session: s
     return command
 
 
-def run_export(args: argparse.Namespace, round_number: int, session: str) -> ExportResult:
+def run_export(args: argparse.Namespace, round_number: int, session: str, scheduled_start=None,
+               event_name: str = "") -> ExportResult:
     path = output_path(Path(args.output), args.season, round_number, session)
     if path.exists() and not args.force:
         existing = build_manifest_session(
@@ -221,7 +232,7 @@ def run_export(args: argparse.Namespace, round_number: int, session: str) -> Exp
             reason = "already complete" if existing.complete else "already exists"
             return ExportResult(args.season, round_number, session, "skipped", str(path), reason)
 
-    command = build_export_command(args, round_number, session)
+    command = build_export_command(args, round_number, session, scheduled_start, event_name)
     if args.dry_run:
         return ExportResult(args.season, round_number, session, "planned", str(path), " ".join(command))
 
@@ -367,6 +378,7 @@ def write_manifest(
     now: datetime,
     from_round: int,
     to_round: int,
+    pending_sessions: set[tuple[int, str]] | None = None,
 ) -> Path:
     manifest_path = output_root / str(season) / "manifest.json"
     manifest_path.parent.mkdir(parents=True, exist_ok=True)
@@ -386,7 +398,8 @@ def write_manifest(
                 availability_delay_hours,
             )
             sessions.append(build_manifest_session(
-                output_root, season, round_number, session, eligible,
+                output_root, season, round_number, session,
+                eligible and (round_number, session) not in (pending_sessions or ()),
             ))
             start = session_scheduled_start(event, session)
             sessions[-1].scheduledStart = start.isoformat() if start else ''
@@ -448,13 +461,14 @@ def main() -> None:
     max_round = args.to_round or int(schedule["RoundNumber"].max())
     output_root = Path(args.output)
     results: list[ExportResult] = []
+    pending_sessions: set[tuple[int, str]] = set()
     now = datetime.now(timezone.utc)
 
     def checkpoint():
         report_path = write_report(results, output_root, args.season)
         manifest_path = write_manifest(schedule, output_root, args.season, requested_sessions,
                                        args.analysis_only, args.completed_only, args.availability_delay_hours,
-                                       now, args.from_round, max_round)
+                                       now, args.from_round, max_round, pending_sessions)
         return report_path, manifest_path
 
     checkpoint()
@@ -476,7 +490,17 @@ def main() -> None:
         print(f"{args.season} round {round_number}: {console_text(event_name)} -> {', '.join(sessions)}")
 
         for session in sessions:
-            result = run_export(args, round_number, session)
+            result = run_export(args, round_number, session, session_scheduled_start(event, session), event_name)
+            if (
+                result.status == "failed"
+                and (result.diagnostic.get("category") in {"archive_pending", "provider_incomplete"}
+                     or args.source == "openf1" and result.diagnostic.get("category") == "openf1_pending")
+                and args.completed_only
+                and not session_is_ready(event, session, now, args.archive_grace_hours)
+            ):
+                result.status = "pending"
+                result.message = f"Waiting for complete provider data (grace: {args.archive_grace_hours:g} hours after start)"
+                pending_sessions.add((round_number, session))
             results.append(result)
             checkpoint()
             print(f"  {session}: {result.status} ({console_text(result.message)})", flush=True)

@@ -13,11 +13,22 @@ on:
         description: Optional round to repair
         required: false
         type: string
-      primary_runner:
-        description: Runner for the first attempt (Ubuntu exercises local recovery)
+      data_source:
+        description: Session data provider
         required: false
         type: choice
         options:
+          - auto
+          - f1archive
+          - openf1
+          - fastf1
+      primary_runner:
+        description: Optional runner override for a manual repair
+        required: false
+        type: choice
+        default: auto
+        options:
+          - auto
           - fastf1-collector
           - ubuntu-24.04
 
@@ -41,19 +52,25 @@ env:
 jobs:
   refresh:
     name: Export, verify, and publish to Supabase
-    # Both GitHub-hosted Ubuntu and macOS receive 403 from the timing source.
-    # The dedicated Windows collector is supervised on the user's network.
-    runs-on: ${{ inputs.primary_runner || vars.FASTF1_RUNNER || 'fastf1-collector' }}
+    # Archived providers use a hosted runner. The network-specific collector
+    # is only needed for the explicitly selected direct timing source.
+    runs-on: ${{ (inputs.primary_runner != 'auto' && inputs.primary_runner) || ((inputs.data_source || vars.FASTF1_DATA_SOURCE || 'auto') == 'fastf1' && (vars.FASTF1_RUNNER || 'fastf1-collector')) || 'ubuntu-24.04' }}
     timeout-minutes: 90
     continue-on-error: true
     outputs:
       season: ${{ steps.scope.outputs.season }}
       passed: ${{ steps.result.outputs.passed }}
+      repeated_provider_delays: ${{ steps.result.outputs.repeated_provider_delays }}
     steps: &refresh-steps
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-          ref: ${{ github.ref }}
+          ref: ${{ github.sha }}
+        env:
+          # Override a personal Git proxy for this checkout only.
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: http.https://github.com.proxy
+          GIT_CONFIG_VALUE_0: ''
 
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
@@ -111,7 +128,7 @@ jobs:
       - name: Test automation policies
         run: |
           npm run fastf1:automation-test
-          python -m unittest scripts.fastf1_classification_test
+          python -m unittest scripts.fastf1_classification_test scripts.fastf1_archive_test scripts.fastf1_openf1_test
 
       - name: Restore complete private snapshots
         id: restore
@@ -133,9 +150,14 @@ jobs:
         env:
           SEASON: ${{ steps.scope.outputs.season }}
           ROUND: ${{ steps.scope.outputs.round }}
+          DATA_SOURCE: ${{ inputs.data_source || vars.FASTF1_DATA_SOURCE || 'auto' }}
         run: |
-          args=(--season "$SEASON" --output "$FASTF1_ROOT" --cache "$FASTF1_ROOT/cache" --completed-only --refresh-incomplete --availability-delay-hours 4 --session-timeout-seconds 900 --max-runtime-seconds 2400)
-          if [ -n "$ROUND" ]; then args+=(--from-round "$ROUND" --to-round "$ROUND"); fi
+          args=(--season "$SEASON" --source "$DATA_SOURCE" --output "$FASTF1_ROOT" --cache "$FASTF1_ROOT/cache" --completed-only --refresh-incomplete --availability-delay-hours 4 --session-timeout-seconds 900 --max-runtime-seconds 2400)
+          if [ -n "$ROUND" ]; then
+            args+=(--from-round "$ROUND" --to-round "$ROUND")
+          elif [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
+            args+=(--archive-grace-hours 72)
+          fi
           python scripts/export-fastf1-season-data.py "${args[@]}"
 
       - name: Import every complete snapshot into Supabase
@@ -211,7 +233,7 @@ jobs:
           retention-days: 14
 
       - name: Reject unresolved pipeline failures
-        if: ${{ !cancelled() && (steps.restore.outcome == 'failure' || steps.export.outcome == 'failure' || steps.database.outcome == 'failure' || steps.storage.outcome == 'failure' || steps.health.outcome == 'failure' || steps.verify.outcome == 'failure') }}
+        if: ${{ !cancelled() && (steps.restore.outcome == 'failure' || steps.database.outcome == 'failure' || steps.storage.outcome == 'failure' || steps.health.outcome == 'failure' || ((steps.export.outcome == 'failure' || steps.verify.outcome == 'failure') && steps.health.outputs.repeated_provider_delays != 'true')) }}
         run: |
           echo "::error::FastF1 has unresolved fetch, publication or completeness failures. See the health summary and diagnostic artifact."
           exit 1
@@ -220,13 +242,16 @@ jobs:
         id: result
         if: ${{ always() }}
         env:
-          PASSED: ${{ job.status == 'success' && steps.restore.outcome == 'success' && steps.export.outcome == 'success' && steps.database.outcome == 'success' && steps.storage.outcome == 'success' && steps.verify.outcome == 'success' && steps.health.outcome == 'success' }}
-        run: echo "passed=$PASSED" >> "$GITHUB_OUTPUT"
+          PASSED: ${{ job.status == 'success' && steps.restore.outcome == 'success' && steps.database.outcome == 'success' && steps.storage.outcome == 'success' && steps.health.outcome == 'success' && ((steps.export.outcome == 'success' && steps.verify.outcome == 'success') || steps.health.outputs.repeated_provider_delays == 'true') }}
+          REPEATED_PROVIDER_DELAYS: ${{ steps.health.outputs.repeated_provider_delays }}
+        run: |
+          echo "passed=$PASSED" >> "$GITHUB_OUTPUT"
+          echo "repeated_provider_delays=$REPEATED_PROVIDER_DELAYS" >> "$GITHUB_OUTPUT"
 
   recovery:
     name: Recover on the supervised FastF1 collector
     needs: refresh
-    if: ${{ !cancelled() && needs.refresh.outputs.passed != 'true' }}
+    if: ${{ !cancelled() && needs.refresh.outputs.passed != 'true' && (inputs.data_source || vars.FASTF1_DATA_SOURCE || 'auto') == 'fastf1' }}
     runs-on: fastf1-collector
     timeout-minutes: 90
     continue-on-error: true
@@ -247,12 +272,15 @@ jobs:
         env:
           PRIMARY_PASSED: ${{ needs.refresh.outputs.passed }}
           RECOVERY_PASSED: ${{ needs.recovery.outputs.passed }}
+          REPEATED_PROVIDER_DELAYS: ${{ needs.refresh.outputs.repeated_provider_delays }}
         run: |
           if [ "$PRIMARY_PASSED" != "true" ] && [ "$RECOVERY_PASSED" != "true" ]; then
-            echo "::error::Neither runner completed a verified refresh. Inspect both diagnostic artifacts; missing data has not been accepted."
+            echo "::error::FastF1 refresh did not pass its publication checks. Inspect the failed jobs and available diagnostics."
             exit 1
           fi
-          if [ "$PRIMARY_PASSED" == "true" ]; then
+          if [ "$REPEATED_PROVIDER_DELAYS" = "true" ]; then
+            echo "Previously reported provider data remains incomplete. See the health summary for affected sessions." >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$PRIMARY_PASSED" == "true" ]; then
             echo "FastF1 refresh passed on the primary runner." >> "$GITHUB_STEP_SUMMARY"
           else
             echo "FastF1 refresh recovered on the supervised collector; all publication and completeness checks passed." >> "$GITHUB_STEP_SUMMARY"

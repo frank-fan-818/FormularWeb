@@ -131,6 +131,39 @@ export function findRosterGaps(manifest, roster) {
   };
 }
 
+export function readStandingsRoster(payload) {
+  const data = payload?.MRData;
+  const table = data?.StandingsTable;
+  const lists = table?.StandingsLists;
+  const total = Number(data?.total);
+  if (!/^\d{4}$/.test(table?.season) || !Array.isArray(lists)
+    || !/^\d+$/.test(data?.total) || !Number.isSafeInteger(total) || !/^0$/.test(data?.offset)) {
+    throw new Error('Invalid Jolpica standings response');
+  }
+  if (total === 0 && lists.length === 0) return null;
+
+  const rows = lists[0]?.DriverStandings;
+  if (lists.length !== 1 || lists[0]?.season !== table.season || total === 0
+    || !Array.isArray(rows) || rows.length !== total) {
+    throw new Error('Incomplete Jolpica standings response');
+  }
+
+  const driverIds = new Set();
+  const constructorIds = new Set();
+  const validId = id => typeof id === 'string' && /^[a-z0-9_-]+$/i.test(id);
+  for (const row of rows) {
+    const driverId = row?.Driver?.driverId;
+    const constructors = row?.Constructors;
+    if (!validId(driverId) || driverIds.has(driverId) || !Array.isArray(constructors)
+      || constructors.length === 0 || constructors.some(item => !validId(item?.constructorId))) {
+      throw new Error('Invalid driver or constructor in Jolpica standings');
+    }
+    driverIds.add(driverId);
+    for (const constructor of constructors) constructorIds.add(constructor.constructorId);
+  }
+  return { driverIds: [...driverIds], constructorIds: [...constructorIds] };
+}
+
 export async function loadMediaManifest(projectRoot) {
   const manifestPath = path.join(projectRoot, 'src', 'data', 'f1-media-manifest.json');
   return JSON.parse(await readFile(manifestPath, 'utf8'));

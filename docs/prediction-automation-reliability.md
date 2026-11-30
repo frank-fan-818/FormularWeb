@@ -1,5 +1,7 @@
 # Prediction automation reliability
 
+The 2026-11-30 investigation found that Jolpica returned HTTP 403 to GitHub runners using Node's default User-Agent. Cached responses sometimes succeeded, while uncached schedule, results and qualifying requests could fail. Observation capture also exhausted retries on HTTP 429 from concurrent page requests. Synchronization, publication and capture now send the project's versioned User-Agent and share request pacing within each process. Page retries respect the upstream Retry-After value up to two minutes. Required input and publication failures still surface in Actions. [Jolpica's User-Agent requirement](https://github.com/jolpica/jolpica-f1/discussions/386) · [Jolpica rate limits](https://github.com/jolpica/jolpica-f1/blob/main/docs/rate_limits.md)
+
 2026-10-18 second-round update: shared recent/circuit inputs, optional timestamped roster/grid observations and conservative model selection are implemented. See [second-round experiments and active-model decision](qa/2026-10-18-prediction-second-round.md). The tested challenger was not promoted because its 2026 winner-ranking metrics regressed.
 
 2026-10-18 update: production now uses shared features and separate phase models. See [first-round results and activation steps](qa/2026-10-18-prediction-first-round.md). The results below describe the earlier publisher and should not be treated as validation of the new model's accuracy.

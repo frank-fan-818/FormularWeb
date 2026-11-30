@@ -1,6 +1,7 @@
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { isCompleteFastF1Payload, hasCompleteSplitTelemetry } from './fastf1-payload-completeness.ts';
+import { findIncompleteEligibleSessions } from './fastf1-manifest-policy.mjs';
 
 export async function loadCompleteSessions(root, season, round) {
   const sessions = [];
@@ -61,22 +62,51 @@ export async function publishSessions(sessions, upload) {
 }
 
 export function nextHealth(previous, manifest, report, now) {
-  const sessions = { ...previous.sessions };
+  const sessions = manifest.generatedAt ? {} : { ...previous.sessions };
   for (const race of manifest.rounds || []) {
     for (const session of race.sessions || []) {
-      if (!session.eligible) continue;
       const key = `${race.round}/${session.session}`;
-      const last = sessions[key] || {};
+      const last = previous.sessions?.[key] || {};
       const result = (report.results || []).find((r) => Number(r.round) === Number(race.round) && r.session === session.session);
-      const failed = !session.complete || result?.status === 'failed';
+      const pending = !session.eligible && result?.status === 'pending';
+      if (!session.eligible && !pending) continue;
+      const failed = !pending && (!session.complete || result?.status === 'failed');
       sessions[key] = {
         complete: session.complete, lastChecked: now,
-        category: failed ? result?.diagnostic?.category || 'missing_snapshot' : 'complete',
+        category: failed || pending ? result?.diagnostic?.category || 'missing_snapshot' : 'complete',
         consecutiveFailures: failed ? (last.consecutiveFailures || 0) + 1 : 0,
         missingSince: failed ? last.missingSince || session.scheduledStart || now : null,
-        lastSuccess: !failed ? session.generatedAt || last.lastSuccess || now : last.lastSuccess || null,
+        lastSuccess: failed || pending ? last.lastSuccess || null : session.generatedAt || last.lastSuccess || now,
       };
+      if (failed && last.category === sessions[key].category && last.lastAlertAt) {
+        sessions[key].lastAlertAt = last.lastAlertAt;
+      }
     }
   }
   return { updatedAt: now, sessions };
+}
+
+// The exporter and manifest must agree on the exact known data gaps. Any other
+// failure defaults to the normal failing workflow and notification.
+export function providerDelayAlert(previous, health, manifest, report, steps, now) {
+  if (steps.export !== 'failure' || steps.verify !== 'failure'
+    || [steps.restore, steps.database, steps.storage].some(outcome => outcome !== 'success')) return null;
+  const categories = new Set(['archive_pending', 'openf1_pending', 'provider_incomplete']);
+  const incomplete = new Set(findIncompleteEligibleSessions(manifest).map(session => `${session.round}/${session.session}`));
+  const failures = (report.results || []).filter(result => result.status === 'failed');
+  if (!incomplete.size || failures.length !== incomplete.size) return null;
+  for (const failure of failures) {
+    const key = `${failure.round}/${failure.session}`;
+    if (!categories.has(failure.diagnostic?.category) || !incomplete.delete(key)) return null;
+  }
+
+  const checkedAt = Date.parse(now);
+  const due = failures.map(failure => `${failure.round}/${failure.session}`).filter(key => {
+    const last = previous.sessions?.[key];
+    const alertedAt = Date.parse(last?.lastAlertAt);
+    return last?.category !== health.sessions[key].category
+      || !Number.isFinite(alertedAt) || alertedAt > checkedAt || checkedAt - alertedAt >= 86_400_000;
+  });
+  for (const key of due) health.sessions[key].lastAlertAt = now;
+  return due.length ? 'alert' : 'repeat';
 }

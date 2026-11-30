@@ -1,14 +1,17 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 import {
   auditLocalMedia,
   buildMediaIndex,
   detectImageFormat,
   findRosterGaps,
+  readStandingsRoster,
   validateManifest,
 } from './f1-media-lib.mjs';
 
@@ -72,4 +75,54 @@ test('findRosterGaps exposes unknown future IDs', () => {
     drivers: ['future_driver'],
     constructors: ['future_team'],
   });
+});
+
+const rosterPayload = {
+  MRData: { total: '1', offset: '0', StandingsTable: { season: '2026', StandingsLists: [{
+    season: '2026', DriverStandings: [{ Driver: { driverId: 'future_driver' }, Constructors: [{ constructorId: 'mercedes' }] }],
+  }] } },
+};
+
+test('roster requires a complete single standings list and recognizes an explicit empty season', () => {
+  assert.deepEqual(readStandingsRoster(rosterPayload), { driverIds: ['future_driver'], constructorIds: ['mercedes'] });
+  const invalid = structuredClone(rosterPayload);
+  invalid.MRData.total = '2';
+  assert.throws(() => readStandingsRoster(invalid), /Incomplete/);
+  invalid.MRData.total = '1';
+  invalid.MRData.StandingsTable.StandingsLists[0].DriverStandings[0].Constructors = [];
+  assert.throws(() => readStandingsRoster(invalid), /Invalid driver or constructor/);
+  assert.throws(() => readStandingsRoster({}), /Invalid Jolpica/);
+  assert.equal(readStandingsRoster({
+    MRData: { total: '0', offset: '0', StandingsTable: { season: '2026', StandingsLists: [] } },
+  }), null);
+});
+
+test('the scheduled roster CLI summarizes findings while the manual audit and invalid responses fail', async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'f1-roster-test-'));
+  try {
+    const summary = path.join(directory, 'summary');
+    const script = fileURLToPath(new URL('./sync-f1-media.mjs', import.meta.url));
+    const run = (payload, args) => {
+      const fixture = `globalThis.fetch = async (url, init) => {
+        if (url.searchParams.get('limit') !== '100' || !/^FormularOneWeb\\/\\d/.test(init.headers.get('user-agent'))) {
+          return new Response('', { status: 403 });
+        }
+        return Response.json(${JSON.stringify(payload)});
+      };`;
+      const source = `data:text/javascript,${encodeURIComponent(fixture)}`;
+      return spawnSync(process.execPath, ['--import', source, script, '--discover-only', ...args], {
+        env: { ...process.env, GITHUB_STEP_SUMMARY: summary }, encoding: 'utf8', timeout: 10000,
+      });
+    };
+    const scheduled = run(rosterPayload, ['--report-only']);
+    assert.equal(scheduled.status, 0, scheduled.stdout + scheduled.stderr);
+    assert.match(scheduled.stdout, /::warning .*Unknown drivers: future_driver/);
+    assert.match(await readFile(summary, 'utf8'), /Unknown drivers: future_driver/);
+    const manual = run(rosterPayload, []);
+    assert.equal(manual.status, 1);
+    assert.match(manual.stderr, /Unknown drivers: future_driver/);
+    const broken = run({}, ['--report-only']);
+    assert.equal(broken.status, 1);
+    assert.match(broken.stderr, /Invalid Jolpica standings response/);
+  } finally { await rm(directory, { recursive: true, force: true }); }
 });

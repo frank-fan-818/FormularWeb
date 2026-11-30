@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import { createHash } from 'node:crypto';
-import { mkdirSync, writeFileSync, appendFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync, appendFileSync, readFileSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
 import { PDFParse } from 'pdf-parse';
 import { fetchPaginatedRaceTable } from '../src/api/jolpicaRacePagination.ts';
@@ -10,6 +10,8 @@ import { canAwaitFiaPublication, discoverFiaDocuments, findFiaEventPage, findFia
 import type { FiaScheduledRace } from '../src/types/fiaUpgradeAutomation.ts';
 import { withRetry } from '../src/utils/withRetry.ts';
 import { logger } from '../src/utils/logger.ts';
+import { fetchJolpica } from './jolpica-fetch.mjs';
+import { validateCalendar } from './race-window.mjs';
 
 const outcomes: Record<string, unknown>[] = [];
 
@@ -26,18 +28,26 @@ function log(event: string, details: Record<string, unknown> = {}) {
   outcomes.push({ event, ...details });
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\n${message}\n`);
 }
-async function request<T>(url: string, consume: (response: Response) => Promise<T>): Promise<T> {
-  return withRetry(async signal => {
-    const response = await fetch(url, { signal });
-    if (!response.ok) throw Object.assign(new Error(`HTTP ${response.status} from ${new URL(url).hostname}`), { status: response.status });
-    return consume(response);
-  }, { timeoutMs: 30_000, maxRetries: 2, baseDelayMs: 1000 });
+async function readCalendar(season: number, file: string | undefined): Promise<FiaScheduledRace[]> {
+  const races = file
+    ? validateCalendar(JSON.parse(readFileSync(file, 'utf8'))?.payload, String(season))
+    : await fetchPaginatedRaceTable(`/${season}.json?limit=100`, endpoint => withRetry(async signal => {
+      const response = await fetchJolpica(`https://api.jolpi.ca/ergast/f1${endpoint}`, { signal });
+      if (!response.ok) {
+        await response.body?.cancel();
+        throw Object.assign(new Error(`Calendar HTTP ${response.status} from api.jolpi.ca`), { status: response.status });
+      }
+      return response.json();
+    }, { timeoutMs: 30_000, maxRetries: 2, baseDelayMs: 1000 }));
+  const calendar = races as FiaScheduledRace[];
+  if (calendar.some(race => race.season !== String(season) || !race.raceName || !/^\d+$/.test(race.round))) throw new Error('Invalid calendar');
+  return calendar;
 }
 
 async function main() {
   for (let index = 2; index < process.argv.length; index += 1) {
     const flag = process.argv[index];
-    if (flag === '--season' || flag === '--round') { argument(flag); index += 1; }
+    if (flag === '--season' || flag === '--round' || flag === '--calendar') { argument(flag); index += 1; }
     else if (flag !== '--dry-run') throw new Error(`Unknown argument: ${flag}`);
   }
   const season = Number(argument('--season') || new Date().getUTCFullYear());
@@ -45,10 +55,7 @@ async function main() {
   const dryRun = process.argv.includes('--dry-run');
   if (!Number.isInteger(season) || season < 1950 || season > 2100) throw new Error('Invalid season');
   if (requestedRound && (!/^\d+$/.test(requestedRound) || Number(requestedRound) < 1 || Number(requestedRound) > 40)) throw new Error('Invalid round');
-  const races = await fetchPaginatedRaceTable(`/${season}.json?limit=100`, endpoint =>
-    request(`https://api.jolpi.ca/ergast/f1${endpoint}`, response => response.json()));
-  const calendar = races as unknown as FiaScheduledRace[];
-  if (calendar.some(race => race.season !== String(season) || !race.raceName || !/^\d+$/.test(race.round))) throw new Error('Invalid calendar');
+  const calendar = await readCalendar(season, argument('--calendar'));
   const targets = requestedRound ? calendar.filter(race => Number(race.round) === Number(requestedRound))
     : selectFiaUpgradeRaces(calendar, Date.now());
   if (requestedRound && !targets.length) throw new Error('Requested round is not in the calendar');

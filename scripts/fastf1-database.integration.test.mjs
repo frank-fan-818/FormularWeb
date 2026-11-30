@@ -64,7 +64,7 @@ for (const scenario of ['network', '503', '403', 'empty', 'invalid', 'env-files'
       assert.doesNotMatch(JSON.stringify(database) + run.stdout + run.stderr, /private-.*detail|private-upstream-body/);
       await writeFile(path.join(directory, 'manifest.json'), JSON.stringify({ generatedAt: new Date().toISOString(), rounds: [] }));
       await writeFile(path.join(directory, 'export-report.json'), JSON.stringify({ generatedAt: new Date().toISOString(), results: [] }));
-      await writeFile(path.join(directory, 'publication-report.json'), JSON.stringify({ published: [], failed: [] }));
+      await writeFile(path.join(directory, 'publication-report.json'), JSON.stringify({ generatedAt: new Date().toISOString(), published: [], failed: [] }));
       const healthRun = spawnSync(process.execPath, [reporter, '--season', '2026', '--input', root, '--dry-run'], {
         cwd: root, env, encoding: 'utf8', timeout: 10000,
       });
@@ -94,5 +94,44 @@ test('health flags missing import reports and includes verification stage failur
     assert.equal(result.status, 1);
     assert.match(result.stdout, /Database report missing/);
     assert.match(result.stdout, /verify.*failure/);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('scheduled reporter persists the overdue gap, suppresses repeated alerts and keeps manual repairs strict', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'fastf1-provider-delay-'));
+  try {
+    const dir = path.join(root, '2026');
+    await mkdir(dir);
+    const output = path.join(root, 'outputs');
+    const reports = {
+      'manifest': { rounds: [{ round: 21, sessions: [{ session: 'FP1', eligible: true, complete: false }] }] },
+      'export-report': { results: [{ round: 21, session: 'FP1', status: 'failed', diagnostic: { category: 'provider_incomplete' } }] },
+      'publication-report': { published: [], failed: [] },
+      'database-report': { imported: 0, failed: [], recovered: [] },
+    };
+    for (const [name, report] of Object.entries(reports)) {
+      await writeFile(path.join(dir, `${name}.json`), JSON.stringify({ generatedAt: new Date().toISOString(), ...report }));
+    }
+    function run(event, outcomes = {}) {
+      return spawnSync(process.execPath, ['--import', fixture, reporter, '--season', '2026', '--input', root], {
+        cwd: root, encoding: 'utf8', timeout: 10000,
+        env: { ...process.env, FASTF1_TEST_SCENARIO: 'provider-delay', SUPABASE_URL: 'https://example.supabase.co',
+          SUPABASE_SERVICE_ROLE_KEY: 'test-only-key', GITHUB_EVENT_NAME: event, GITHUB_OUTPUT: output,
+          GITHUB_STEP_SUMMARY: '', FASTF1_RESTORE_OUTCOME: 'success', FASTF1_EXPORT_OUTCOME: 'failure',
+          FASTF1_DATABASE_OUTCOME: 'success', FASTF1_STORAGE_OUTCOME: 'success', FASTF1_VERIFY_OUTCOME: 'failure', ...outcomes },
+      });
+    }
+    const first = run('schedule');
+    assert.equal(first.status, 1, first.stdout + first.stderr);
+    assert.equal(JSON.parse(await readFile(path.join(root, 'persisted-health.json'), 'utf8')).providerDelayAlert, 'alert');
+    const repeat = run('schedule');
+    assert.equal(repeat.status, 0, repeat.stdout + repeat.stderr);
+    assert.match(await readFile(output, 'utf8'), /repeated_provider_delays=true/);
+    const health = JSON.parse(await readFile(path.join(root, 'persisted-health.json'), 'utf8'));
+    assert.equal(health.providerDelayAlert, 'repeat');
+    assert.equal(health.pipelineFailed, true);
+    assert.equal(health.sessions['21/FP1'].complete, false);
+    assert.equal(run('workflow_dispatch').status, 1);
+    assert.equal(run('schedule', { FASTF1_STORAGE_OUTCOME: 'failure' }).status, 1);
   } finally { await rm(root, { recursive: true, force: true }); }
 });

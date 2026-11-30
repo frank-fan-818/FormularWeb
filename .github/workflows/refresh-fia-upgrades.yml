@@ -78,12 +78,12 @@ jobs:
         env:
           REQUESTED_SEASON: ${{ steps.window.outputs.season }}
           REQUESTED_ROUND: ${{ inputs.round }}
+          RACE_CALENDAR_FILE: ${{ steps.window.outputs.calendar }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         shell: bash
         run: |
-          args=()
-          if [ -n "$REQUESTED_SEASON" ]; then args+=(--season "$REQUESTED_SEASON"); fi
+          args=(--season "$REQUESTED_SEASON" --calendar "$RACE_CALENDAR_FILE")
           if [ -n "$REQUESTED_ROUND" ]; then args+=(--round "$REQUESTED_ROUND"); fi
           npm run fia:refresh -- "${args[@]}"
 

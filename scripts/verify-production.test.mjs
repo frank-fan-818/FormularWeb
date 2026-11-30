@@ -50,6 +50,15 @@ test('rejects an HTML API fallback, wrong season and unsafe cache or script head
   }) });
   for (const id of ['season_proxy', 'service_worker_cache', 'hashed_asset']) assert.equal(report.checks.find(check => check.id === id).passed, false);
 });
+test('reports the season proxy HTTP rejection without disclosing the upstream body', async () => {
+  const report = await verifyProduction({ baseUrl: 'https://race.example', season: '2026', fetchImpl: fixture({
+    '/f1-api/2026.json': new Response('private upstream diagnostic', { status: 403 }),
+  }) });
+  assert.deepEqual(report.checks.find(check => check.id === 'season_proxy'), {
+    id: 'season_proxy', passed: false, httpStatus: 403,
+  });
+  assert.ok(!JSON.stringify(report).includes('private upstream diagnostic'));
+});
 test('never persists a raw exception, credentials, query parameters or a response body', async () => {
   const report = await verifyProduction({ baseUrl: 'https://race.example', season: '2026', fetchImpl: async () => { throw new Error('private token detail'); } });
   assert.equal(report.status, 'fail');

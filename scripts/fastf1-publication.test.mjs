@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, writeFile, rm, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { loadCompleteSessions, publishSessions, nextHealth } from './fastf1-publication.mjs';
+import { loadCompleteSessions, publishSessions, nextHealth, providerDelayAlert } from './fastf1-publication.mjs';
 import { importIndependently } from './fastf1-session-import.ts';
 import { parse } from 'yaml';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -81,6 +81,52 @@ test('health preserves last success, counts consecutive failures and resets on r
   assert.equal(again.sessions['13/Q'].lastSuccess, '2026-09-13T16:00:00Z');
 });
 
+test('fresh provider pending state replaces an earlier failure in the same scope', () => {
+  const manifest = { rounds: [{ round: 22, sessions: [{ session: 'R', eligible: false, complete: false }] }] };
+  const prior = { sessions: { '22/R': { category: 'fetch_error', consecutiveFailures: 2, lastSuccess: null } } };
+  const result = { results: [{ round: 22, session: 'R', status: 'pending', diagnostic: { category: 'archive_pending' } }] };
+  const health = nextHealth(prior, manifest, result, '2026-11-30T05:00:00Z');
+  assert.equal(health.sessions['22/R'].category, 'archive_pending');
+  assert.equal(health.sessions['22/R'].complete, false);
+  assert.equal(health.sessions['22/R'].consecutiveFailures, 0);
+});
+
+test('removed sessions stop failing a valid scheduled calendar, while a failed calendar preserves history', () => {
+  const previous = { sessions: { '22/R': { consecutiveFailures: 3 } } };
+  const now = '2026-11-30T05:00:00Z';
+  assert.deepEqual(nextHealth(previous, { rounds: [] }, {}, now).sessions, previous.sessions);
+  assert.deepEqual(nextHealth(previous, { generatedAt: now, rounds: [] }, {}, now).sessions, {});
+});
+
+test('the same confirmed overdue provider gap alerts once per day while newly affected sessions alert immediately', () => {
+  const manifest = { rounds: [{ round: 21, sessions: [{ session: 'FP1', eligible: true, complete: false }] }] };
+  const report = { results: [{ round: 21, session: 'FP1', status: 'failed', diagnostic: { category: 'provider_incomplete' } }] };
+  const steps = { restore: 'success', export: 'failure', verify: 'failure', database: 'success', storage: 'success' };
+  let previous = {};
+  function run(now) {
+    const health = nextHealth(previous, manifest, report, now);
+    const result = providerDelayAlert(previous, health, manifest, report, steps, now);
+    previous = health;
+    return result;
+  }
+
+  assert.equal(run('2026-11-29T03:00:00Z'), 'alert');
+  assert.equal(run('2026-11-29T06:00:00Z'), 'repeat');
+  assert.equal(previous.sessions['21/FP1'].consecutiveFailures, 2);
+  assert.equal(run('2026-11-30T02:59:59Z'), 'repeat');
+  assert.equal(run('2026-11-30T03:00:00Z'), 'alert');
+  manifest.rounds[0].sessions.push({ session: 'FP2', eligible: true, complete: false });
+  assert.equal(run('2026-11-30T04:00:00Z'), null, 'an unreported missing session must fail closed');
+  report.results.push({ round: 21, session: 'FP2', status: 'failed', diagnostic: { category: 'archive_pending' } });
+  assert.equal(run('2026-11-30T05:00:00Z'), 'alert');
+  assert.equal(run('2026-11-30T06:00:00Z'), 'repeat');
+  steps.storage = 'failure';
+  assert.equal(run('2026-11-30T07:00:00Z'), null, 'publication failures are never deduplicated');
+  steps.storage = 'success';
+  report.results[0].diagnostic.category = 'exporter_error';
+  assert.equal(run('2026-11-30T08:00:00Z'), null, 'a parser error is a new actionable failure');
+});
+
 test('workflow publishes healthy sessions before strict verification and never masks failed steps', async () => {
   const workflow = parse(await readFile(new URL('../.github/workflows/refresh-fastf1-analytics.yml', import.meta.url), 'utf8'));
   const steps = workflow.jobs.refresh.steps;
@@ -111,10 +157,17 @@ test('runner failover repeats the full verified pipeline and fails closed when n
   assert.equal(recovery.needs, 'refresh');
   assert.match(recovery.if, /!cancelled\(\)/);
   assert.match(recovery.if, /needs.refresh.outputs.passed != 'true'/);
+  assert.match(recovery.if, /data_source.*== 'fastf1'/);
   assert.deepEqual(recovery.steps, refresh.steps);
-  assert.match(refresh['runs-on'], /fastf1-collector/);
+  assert.match(refresh['runs-on'], /== 'fastf1'.*&&.*fastf1-collector.*\|\| 'ubuntu-24.04'/);
   assert.equal(recovery['runs-on'], 'fastf1-collector');
+  const checkout = refresh.steps.find(s => s.uses?.startsWith('actions/checkout@'));
+  assert.equal(checkout.with.ref, '${{ github.sha }}');
+  assert.equal(checkout.env.GIT_CONFIG_COUNT, '1');
+  assert.equal(checkout.env.GIT_CONFIG_KEY_0, 'http.https://github.com.proxy');
+  assert.equal(checkout.env.GIT_CONFIG_VALUE_0, '');
   assert.match(refresh.outputs.passed, /steps.result.outputs.passed/);
+  assert.match(refresh.outputs.repeated_provider_delays, /steps.result.outputs.repeated_provider_delays/);
   assert.equal(refresh.steps.at(-1).if, '${{ always() }}');
   assert.match(refresh.steps.at(-1).env.PASSED, /job.status == 'success'/);
   assert.match(refresh.steps.find(s => s.name === 'Upload sanitized diagnostics').with.name, /github.job/);
@@ -123,6 +176,7 @@ test('runner failover repeats the full verified pipeline and fails closed when n
   assert.equal(result['continue-on-error'], undefined);
   assert.match(result.steps[0].run, /PRIMARY_PASSED.*!= "true".*RECOVERY_PASSED.*!= "true"/);
   assert.match(result.steps[0].run, /exit 1/);
+  assert.match(result.steps[0].env.REPEATED_PROVIDER_DELAYS, /needs.refresh.outputs.repeated_provider_delays/);
 });
 
 test('workflow shell executes a script from a runner path containing spaces', async () => {

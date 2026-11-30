@@ -20,7 +20,7 @@ npm run media:sync
 ```
 
 - `media:check` is offline and deterministic. It validates manifest IDs, safe filenames, missing files, true file formats, minimum size, and duplicate driver images. It runs in CI and `quality:check`.
-- `media:discover` compares the live Jolpica standings roster with the manifest without changing files. A weekly read-only GitHub Actions workflow runs it so new IDs become visible failures.
+- `media:discover` compares complete Jolpica standings with the manifest. Local and manually dispatched checks fail when an asset is missing. The weekly scheduled audit lists missing IDs as warnings and in its run summary because the app can display initials until a portrait is curated. An unavailable or invalid standings response still fails the audit.
 - `media:sync` discovers headshots through OpenF1, applies approved overrides, downloads assets atomically, validates MIME/signatures, and finishes with the offline audit.
 
 ## Adding a new driver or constructor

@@ -1,4 +1,4 @@
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
@@ -10,10 +10,13 @@ import {
   findRosterGaps,
   loadMediaManifest,
   normalizeMediaId,
+  readStandingsRoster,
 } from './f1-media-lib.mjs';
+import { retryTransient } from './automation-retry.mjs';
+import { fetchJolpica } from './jolpica-fetch.mjs';
 
 const OPENF1_DRIVERS_URL = 'https://api.openf1.org/v1/drivers?session_key=latest';
-const JOLPICA_STANDINGS_URL = 'https://api.jolpi.ca/ergast/f1/current/driverstandings/';
+const JOLPICA_STANDINGS_URL = 'https://api.jolpi.ca/ergast/f1/current/driverstandings.json?limit=100';
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const manifest = await loadMediaManifest(projectRoot);
 const sources = JSON.parse(
@@ -27,24 +30,37 @@ async function fetchJson(url) {
 }
 
 async function discoverRoster() {
-  const payload = await fetchJson(JOLPICA_STANDINGS_URL);
-  const standings = payload?.MRData?.StandingsTable?.StandingsLists?.[0]?.DriverStandings ?? [];
-  return {
-    driverIds: standings.map((row) => row.Driver?.driverId).filter(Boolean),
-    constructorIds: standings.flatMap((row) => row.Constructors ?? [])
-      .map((constructor) => constructor.constructorId)
-      .filter(Boolean),
-  };
+  return retryTransient(async () => {
+    const response = await fetchJolpica(JOLPICA_STANDINGS_URL, {
+      headers: { accept: 'application/json' },
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw Object.assign(new Error(`Jolpica standings HTTP ${response.status}`), { status: response.status });
+    }
+    return readStandingsRoster(await response.json());
+  });
 }
 
-function printRosterGaps(gaps) {
-  if (gaps.drivers.length === 0 && gaps.constructors.length === 0) {
-    console.log('Current roster is fully represented in the media manifest.');
-    return false;
+async function reportRoster(roster, reportOnly) {
+  const gaps = roster && findRosterGaps(manifest, roster);
+  const findings = [];
+  if (gaps?.drivers.length) findings.push(`Unknown drivers: ${gaps.drivers.join(', ')}`);
+  if (gaps?.constructors.length) findings.push(`Unknown constructors: ${gaps.constructors.join(', ')}`);
+  const lines = findings.length > 0 ? findings : [roster
+    ? 'Current roster is fully represented in the media manifest.'
+    : 'Jolpica has not published current standings yet.'];
+
+  if (findings.length === 0) lines.forEach(line => console.log(line));
+  else if (reportOnly) findings.forEach(line => console.log(`::warning title=Roster media gaps::${line}`));
+  else {
+    findings.forEach(line => console.error(line));
+    process.exitCode = 1;
   }
-  if (gaps.drivers.length > 0) console.error(`Unknown drivers: ${gaps.drivers.join(', ')}`);
-  if (gaps.constructors.length > 0) console.error(`Unknown constructors: ${gaps.constructors.join(', ')}`);
-  return true;
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    await appendFile(process.env.GITHUB_STEP_SUMMARY, `### F1 roster media\n\n${lines.map(line => `- ${line}`).join('\n')}\n`);
+  }
 }
 
 async function downloadImage(url, destination) {
@@ -125,9 +141,7 @@ async function syncConstructors() {
 }
 
 const discoverOnly = process.argv.includes('--discover-only');
-const roster = await discoverRoster();
-const gaps = findRosterGaps(manifest, roster);
-if (printRosterGaps(gaps)) process.exitCode = 1;
+await reportRoster(await discoverRoster(), discoverOnly && process.argv.includes('--report-only'));
 
 if (!discoverOnly) {
   await syncDrivers();
