@@ -1,0 +1,17 @@
+.timing-beacon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-width: 0;
+  min-height: 112px;
+  padding: var(--space-5);
+  color: var(--text-primary);
+}
+.timing-beacon--page { min-height: min(380px, 55vh); }
+.timing-beacon--inline { min-height: 76px; padding: var(--space-3); }
+.timing-beacon__copy { display: grid; min-width: 0; gap: var(--space-1); }
+.timing-beacon__copy strong,
+.timing-beacon__label { font: 500 var(--text-sm)/1.6 var(--font-family); overflow-wrap: anywhere; }
+.timing-beacon__copy > span { color: var(--text-secondary); font-size: var(--text-xs); line-height: 1.5; }

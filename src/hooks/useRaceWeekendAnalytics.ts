@@ -1,13 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  buildPostRaceTelemetrySummary,
-  raceWeekendAnalyticsApi,
-} from '@/api/raceWeekendAnalytics';
+import { useCallback, useEffect, useState } from 'react';
 import type {
   DriverPostRaceTelemetrySummary,
   FastF1RaceAnalytics,
   RacePreviewSummary,
 } from '@/types';
+import { RequestTimeoutError, withTimeout } from '@/utils/withRetry';
+
+const RACE_PREVIEW_TIMEOUT_MS = 10_000;
 
 export function useRacePreviewSummary(
   season: string,
@@ -37,7 +36,10 @@ export function useRacePreviewSummary(
     setLoading(true);
     setError(null);
 
-    raceWeekendAnalyticsApi.getRacePreviewSummary(season, round, circuitId)
+    withTimeout(
+      import('@/api/raceWeekendAnalytics').then(({ raceWeekendAnalyticsApi }) => raceWeekendAnalyticsApi.getRacePreviewSummary(season, round, circuitId)),
+      RACE_PREVIEW_TIMEOUT_MS,
+    )
       .then((summary) => {
         if (!cancelled) {
           setData(summary);
@@ -48,7 +50,9 @@ export function useRacePreviewSummary(
         if (!cancelled) {
           setData(null);
           setDataIdentity(requestIdentity);
-          setError(requestError instanceof Error ? requestError : new Error(String(requestError)));
+          setError(requestError instanceof RequestTimeoutError
+            ? new Error('历史比赛数据请求超时，请稍后重试')
+            : requestError instanceof Error ? requestError : new Error(String(requestError)));
         }
       })
       .finally(() => {
@@ -74,5 +78,13 @@ export function useRacePreviewSummary(
 export function usePostRaceTelemetrySummary(
   analytics: FastF1RaceAnalytics | null | undefined,
 ): DriverPostRaceTelemetrySummary[] {
-  return useMemo(() => buildPostRaceTelemetrySummary(analytics), [analytics]);
+  const [state, setState] = useState<{ analytics: typeof analytics; summary: DriverPostRaceTelemetrySummary[] }>({ analytics: null, summary: [] });
+  useEffect(() => {
+    let cancelled = false;
+    if (analytics) void import('@/api/raceWeekendAnalytics').then(({ buildPostRaceTelemetrySummary }) => {
+      if (!cancelled) setState({ analytics, summary: buildPostRaceTelemetrySummary(analytics) });
+    }).catch(() => { /* Optional summary must not block classifications. */ });
+    return () => { cancelled = true; };
+  }, [analytics]);
+  return state.analytics === analytics ? state.summary : [];
 }

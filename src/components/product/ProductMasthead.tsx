@@ -9,10 +9,8 @@ export interface ProductMetric {
 }
 
 interface ProductMastheadProps {
-  index?: string;
-  eyebrow: ReactNode;
   title: ReactNode;
-  description: ReactNode;
+  description?: ReactNode;
   metrics?: ProductMetric[];
   actions?: ReactNode;
   aside?: ReactNode;
@@ -22,8 +20,6 @@ interface ProductMastheadProps {
 }
 
 const ProductMasthead = ({
-  index,
-  eyebrow,
   title,
   description,
   metrics = [],
@@ -36,15 +32,11 @@ const ProductMasthead = ({
   const style = accent ? ({ '--product-accent': accent } as CSSProperties) : undefined;
 
   return (
-    <header className={`product-masthead product-masthead--${tone} ${className}`.trim()} style={style}>
+    <header className={`product-masthead product-masthead--${tone} ${metrics.length === 1 ? 'product-masthead--single-metric' : ''} ${className}`.trim()} style={style}>
       <div className="product-masthead__grid-mark" aria-hidden="true" />
       <div className="product-masthead__main">
-        <div className="product-masthead__eyebrow">
-          {index ? <span className="product-masthead__index">{index}</span> : null}
-          <span>{eyebrow}</span>
-        </div>
-        <h1 className="product-masthead__title">{title}</h1>
-        <p className="product-masthead__description">{description}</p>
+        <h1 className="product-masthead__title" title={typeof title === 'string' ? title : undefined}>{title}</h1>
+        {description ? <p className="product-masthead__description">{description}</p> : null}
         {actions ? <div className="product-masthead__actions">{actions}</div> : null}
       </div>
 

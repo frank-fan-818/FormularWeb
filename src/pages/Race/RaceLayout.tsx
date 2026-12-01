@@ -1,28 +1,32 @@
 import { Suspense, useMemo } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { useTranslation } from 'react-i18next';
+import { useTranslation } from '@/i18n';
 import { Button, Card, Tabs } from 'antd';
 import {
   ArrowLeftOutlined,
   BarChartOutlined,
   CalendarOutlined,
   CompassOutlined,
-  FlagOutlined,
   FundProjectionScreenOutlined,
   ThunderboltOutlined,
   TrophyOutlined,
 } from '@ant-design/icons';
 import { RaceDataProvider, useRaceData } from './RaceContext';
-import { formatRaceDateTimeFull } from '@/utils/raceSchedule';
+import { useRaceSchedule } from '@/hooks/useRaceSchedule';
 import { buildRaceOverviewInsights } from '@/utils/raceOverviewInsights';
 import { getRaceRouteSection } from '@/utils/race/raceSessionState';
+import { preloadRaceSectionRoute } from '@/utils/routePreload';
+import { TimingBeacon } from '@/components/loading/TimingBeacon';
 import '../RaceDetail.css';
 
 const InnerLayout = () => {
   const { t } = useTranslation();
+  const { formatRaceDateTimeFull } = useRaceSchedule();
   const navigate = useNavigate();
   const location = useLocation();
   const {
+    season,
+    round,
     raceInfo,
     seasonLoading,
     primaryLoading,
@@ -39,8 +43,14 @@ const InnerLayout = () => {
     diagnosticFlowId,
   } = useRaceData();
 
-  const hasSprintQualifying = Boolean(raceInfo?.SprintQualifying) || availableDbSessions.includes('SQ') || availableDbSessions.includes('SS');
-  const hasSprint = (sprintResults && sprintResults.length > 0) || Boolean(raceInfo?.Sprint) || availableDbSessions.includes('S');
+  const hasSprintQualifying = Boolean(raceInfo?.SprintQualifying)
+    || Boolean(raceInfo?.isSprintWeekend)
+    || availableDbSessions.includes('SQ')
+    || availableDbSessions.includes('SS');
+  const hasSprint = (sprintResults && sprintResults.length > 0)
+    || Boolean(raceInfo?.Sprint)
+    || Boolean(raceInfo?.isSprintWeekend)
+    || availableDbSessions.includes('S');
   const isSprintWeekend = hasSprint || hasSprintQualifying;
   const routeTab = getRaceRouteSection(location.pathname);
   const activeSessionErrorKey = routeTab === 'qualifying' && sessionLoadErrors.sprintQualifying
@@ -50,13 +60,28 @@ const InnerLayout = () => {
     () => buildRaceOverviewInsights(raceResults, qualifyingResults, fastF1Analytics),
     [fastF1Analytics, qualifyingResults, raceResults],
   );
+  const tabLabel = (
+    key: string,
+    icon: JSX.Element,
+    title: string,
+    subtitle: string,
+  ) => (
+    <span
+      className="race-command-tab-label"
+      onPointerEnter={() => preloadRaceSectionRoute(key, season, round)}
+      onPointerDown={() => preloadRaceSectionRoute(key, season, round)}
+    >
+      {icon}<span><strong>{title}</strong><small>{subtitle}</small></span>
+    </span>
+  );
 
   if ((seasonLoading || primaryLoading) && !raceInfo) {
     return (
-      <div className="race-detail-page race-layout-skeleton" role="status" aria-label={t('loading')}>
-        <div className="race-skeleton-line" />
-        <div className="race-skeleton-hero" />
-        <div className="race-skeleton-tabs" />
+      <div className="race-detail-page race-layout-progressive">
+        <TimingBeacon variant="page" label={t('loading')} />
+        <Suspense fallback={<TimingBeacon label="Switching session view" detail="Loading the requested race module" />}>
+          <Outlet />
+        </Suspense>
       </div>
     );
   }
@@ -94,11 +119,6 @@ const InnerLayout = () => {
   return (
     <div className="race-detail-page">
       <section className="race-command" aria-labelledby="race-command-title">
-        <span className="race-command-round-mark" aria-hidden="true">
-          {String(raceInfo.round).padStart(2, '0')}
-        </span>
-        <div className="race-command-grid" aria-hidden="true" />
-
         <div className="race-command-utility">
           <Button
             type="text"
@@ -108,58 +128,55 @@ const InnerLayout = () => {
           >
             返回赛历
           </Button>
-          <span className="race-command-championship">
-            FIA FORMULA ONE WORLD CHAMPIONSHIP
-          </span>
           <span className={`race-command-state state-${activeWeekendMode}`}>
             <i />
-            {activeWeekendMode === 'post' ? 'FINAL · 已完赛' : 'UPCOMING · 赛前'}
+            {activeWeekendMode === 'post' ? '已完赛' : '赛前'}
           </span>
         </div>
 
         <div className="race-command-main">
           <div className="race-command-copy">
             <span className="race-command-kicker">
-              {raceInfo.season} SEASON / ROUND {String(raceInfo.round).padStart(2, '0')}
+              {raceInfo.season} 赛季 · 第 {raceInfo.round} 站
             </span>
-            <h1 id="race-command-title">
-              <FlagOutlined />
+            <h1 id="race-command-title" title={raceInfo.raceName}>
               <span>{raceInfo.raceName}</span>
             </h1>
             <p>
               <strong>{raceInfo.Circuit.circuitName}</strong>
               <span>{raceInfo.Circuit.Location.locality} · {raceInfo.Circuit.Location.country}</span>
             </p>
-            <div className="race-command-meta">
-              <span><CalendarOutlined />{formatRaceDateTimeFull(raceInfo)}</span>
-              {isSprintWeekend ? <span className="is-sprint"><ThunderboltOutlined />SPRINT WEEKEND</span> : null}
-            </div>
+            {isSprintWeekend ? <span className="race-command-sprint"><ThunderboltOutlined />冲刺周末</span> : null}
           </div>
 
+          <div className="race-command-start" aria-label="正赛时间">
+            <span><CalendarOutlined />正赛时间</span>
+            <strong>{formatRaceDateTimeFull(raceInfo)}</strong>
+          </div>
+        </div>
+
+        {insights.winner || insights.pole || insights.fastestLap ? (
           <div className="race-command-snapshot" aria-label="比赛关键数据">
-            <div className="race-command-stat is-primary">
-              <span>{insights.winner ? 'RACE WINNER' : 'RACE STATUS'}</span>
-              <strong>{insights.winner?.Driver.code || 'PENDING'}</strong>
-              <small>{insights.winner ? insights.winner.Constructor.name : '等待比赛结果'}</small>
-            </div>
-            <div className="race-command-stat">
-              <span>POLE POSITION</span>
-              <strong>{insights.pole?.Driver.code || '—'}</strong>
-              <small>{insights.pole?.Constructor.name || '排位结果待发布'}</small>
-            </div>
-            <div className="race-command-stat">
-              <span>FASTEST LAP</span>
-              <strong>{insights.fastestLap?.result.Driver.code || '—'}</strong>
-              <small>{insights.fastestLap?.time || `${insights.totalLaps || '—'} LAPS`}</small>
-            </div>
+            {insights.winner ? (
+              <div className="race-command-stat is-primary">
+                <span>冠军</span>
+                <strong>{insights.winner.Driver.givenName} {insights.winner.Driver.familyName}</strong>
+              </div>
+            ) : null}
+            {insights.pole ? (
+              <div className="race-command-stat">
+                <span>杆位</span>
+                <strong>{insights.pole.Driver.givenName} {insights.pole.Driver.familyName}</strong>
+              </div>
+            ) : null}
+            {insights.fastestLap ? (
+              <div className="race-command-stat">
+                <span>最快圈 · {insights.fastestLap.time}</span>
+                <strong>{insights.fastestLap.result.Driver.givenName} {insights.fastestLap.result.Driver.familyName}</strong>
+              </div>
+            ) : null}
           </div>
-        </div>
-
-        <div className="race-command-footer">
-          <span><i className="signal-dot" /> RACE DATA LINK</span>
-          <span>{raceResults.length || qualifyingResults.length ? 'CLASSIFICATION AVAILABLE' : 'AWAITING SESSION DATA'}</span>
-          <span>{fastF1Analytics ? 'FASTF1 ANALYTICS ONLINE' : 'FASTF1 ANALYTICS STANDBY'}</span>
-        </div>
+        ) : null}
       </section>
 
       {raceLoadError ? (
@@ -191,28 +208,28 @@ const InnerLayout = () => {
         items={[
           {
             key: 'results',
-            label: <span className="race-command-tab-label"><TrophyOutlined /><span><strong>赛事概览</strong><small>OVERVIEW</small></span></span>,
+            label: tabLabel('results', <TrophyOutlined />, '赛事概览', 'OVERVIEW'),
           },
           {
             key: 'qualifying',
-            label: <span className="race-command-tab-label"><BarChartOutlined /><span><strong>排位解构</strong><small>QUALIFYING</small></span></span>,
+            label: tabLabel('qualifying', <BarChartOutlined />, '排位解构', 'QUALIFYING'),
           },
           {
             key: 'race',
-            label: <span className="race-command-tab-label"><FundProjectionScreenOutlined /><span><strong>比赛解读</strong><small>RACE ANALYSIS</small></span></span>,
+            label: tabLabel('race', <FundProjectionScreenOutlined />, '比赛解读', 'RACE ANALYSIS'),
           },
           ...(hasSprint ? [{
             key: 'sprint' as const,
-            label: <span className="race-command-tab-label"><ThunderboltOutlined /><span><strong>冲刺周末</strong><small>SPRINT</small></span></span>,
+            label: tabLabel('sprint', <ThunderboltOutlined />, '冲刺周末', 'SPRINT'),
           }] : []),
           {
             key: 'info',
-            label: <span className="race-command-tab-label"><CompassOutlined /><span><strong>周末情报</strong><small>INTELLIGENCE</small></span></span>,
+            label: tabLabel('info', <CompassOutlined />, '周末情报', 'INTELLIGENCE'),
           },
         ]}
       />
 
-      <Suspense fallback={<div className="race-route-skeleton" role="status" aria-live="polite" aria-label={t('loading')}><span /><span /><span /></div>}>
+      <Suspense fallback={<TimingBeacon label="Switching session view" detail="Keeping loaded race data in place" />}>
         <Outlet />
       </Suspense>
     </div>

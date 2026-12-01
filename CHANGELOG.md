@@ -7,6 +7,67 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/zh-CN/
 
 ## [Unreleased]
 
+## [1.6.2] - 2026-12-01
+
+- Align all three DHL pit stop rankings with the season standings layout.
+- Load the season rankings without the calendar request. Direct race links can display rankings while the calendar loads.
+- Reuse DHL catalogue lookups and refresh cached rankings in place.
+- Update React Router and cross-spawn to patched versions.
+
+## [1.4.0] - 2026-10-25
+
+### Added
+
+- Add DHL Fastest Pit Stop Award season standings and race leaderboards with official positions and points.
+- Add race pit-stop records with separate stationary and pit-lane timing, driver/team filters, and independent sorting.
+- Add public same-origin data adapters with source validation, bounded caches, cancellation, and responsive loading/error states.
+
+### Changed
+
+- Keep pit-stop pages focused on timing tables, without record-count cards or permanent explanatory copy.
+- Load feature translations separately to retain the existing homepage performance budget.
+
+## [0.18.0] - 2026-09-04
+
+### Added
+
+- Add typed Supabase persistence for versioned race-winner prediction runs and ranked candidates.
+- Publish fresh next-race predictions automatically during race weekends with idempotency and incomplete-field safeguards.
+- Show prediction freshness, phase, favourite, probability, and Top 3 candidates on Home and Race Info.
+
+## [0.13.4] - 2026-08-19
+
+### Fixed
+
+- Restore complete driver history data when Supabase summaries are partial or unavailable.
+- Preserve the driver-history editorial layout while rendering recovered season results.
+
+## [0.13.3] - 2026-08-13
+
+### Fixed
+
+- Paginate Jolpica's server-capped search endpoints so historical and famous drivers are included.
+- Merge Supabase and Jolpica entities by stable identity instead of accepting a non-empty but incomplete database index.
+- Keep partial fallback indexes for the active session while avoiding stale long-term persistence.
+
+## [0.13.2] - 2026-08-13
+
+### Fixed
+
+- Prefer bundled FastF1 snapshots so a Supabase outage cannot block RaceDetail analytics.
+- Fall back to a hedged Jolpica search index when Supabase is unavailable or returns an empty index.
+- Invalidate stale empty search caches and avoid persisting incomplete fallback indexes.
+
+## [0.13.1] - 2026-08-13
+
+### Fixed
+
+- Stabilize error reporter assertions when asynchronous diagnostic writes overlap test cleanup.
+
+### Performance
+
+- Load RaceDetail diagnostic trace processing outside the critical route bundle and retain a strict 341 KiB Race Info budget.
+
 ## [0.13.0] - 2026-08-11
 
 ### Added

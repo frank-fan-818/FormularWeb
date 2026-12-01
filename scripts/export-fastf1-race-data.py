@@ -8,13 +8,29 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 import fastf1
 import pandas as pd
+import requests
+from fastf1_archive import ArchivePending, ArchiveSession
+from fastf1_automation import session_scheduled_start
+from fastf1_classification import practice_results, session_load_options
+from fastf1_openf1 import OpenF1Pending, OpenF1Session
 from fastf1.mvapi import get_circuit_info as get_mv_circuit_info
+
+from fastf1_snapshot_validation import (
+    INCOMPLETE_SNAPSHOT_EXIT_CODE,
+    incomplete_snapshot_fields,
+)
+from fastf1_reliability import DIAGNOSTIC_PREFIX, REQUEST_PREFIX, RequestDiagnostics, classify_failure
+
+
+class SnapshotIncomplete(Exception):
+    pass
 
 
 def parse_args() -> argparse.Namespace:
@@ -23,6 +39,9 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--season", required=True, help="Championship year")
     parser.add_argument("--round", required=True, help="Race round number")
+    parser.add_argument("--source", choices=("auto", "fastf1", "f1archive", "openf1"), default="fastf1")
+    parser.add_argument("--expected-start", help="Scheduled UTC start used to verify an archived session")
+    parser.add_argument("--event-name", help="Championship schedule event name for the exported session")
     parser.add_argument(
         "--session",
         default="R",
@@ -35,8 +54,8 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--output",
-        default="public/fastf1",
-        help="Output root served by Vite, defaults to public/fastf1",
+        default="data/private-fastf1",
+        help="Private export root, defaults to data/private-fastf1",
     )
     parser.add_argument(
         "--telemetry-drivers",
@@ -58,7 +77,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--results-only",
         action="store_true",
-        help="Only export classification/session results; skips laps, telemetry, weather and messages.",
+        help="Skip telemetry/weather; timed sessions still load laps and race-control messages for classification.",
     )
     parser.add_argument(
         "--laps-only",
@@ -70,6 +89,11 @@ def parse_args() -> argparse.Namespace:
         action=argparse.BooleanOptionalAction,
         default=True,
         help="Split telemetry into a separate file (default: True). Use --no-split to keep telemetry inline.",
+    )
+    parser.add_argument(
+        "--require-complete",
+        action="store_true",
+        help="Fail without writing when the analysis snapshot is incomplete.",
     )
     return parser.parse_args()
 
@@ -375,7 +399,7 @@ def format_result_time(value: Any, position: int | None) -> str:
     return f"{minutes}:{remaining:06.3f}"
 
 
-def build_session_results(results: pd.DataFrame) -> list[dict[str, Any]]:
+def build_session_results(results: pd.DataFrame, session_code: str = 'R') -> list[dict[str, Any]]:
     if results.empty or "Abbreviation" not in results.columns:
         return []
 
@@ -399,7 +423,8 @@ def build_session_results(results: pd.DataFrame) -> list[dict[str, Any]]:
             "position": position,
             "classifiedPosition": clean_text(result.get("ClassifiedPosition")),
             "gridPosition": to_number(result.get("GridPosition")),
-            "time": format_result_time(result.get("Time"), position),
+            "time": (format_session_time(result.get("Time")) if session_code.upper().startswith('FP')
+                     else format_result_time(result.get("Time"), position)),
             "timeSeconds": to_seconds(result.get("Time")),
             "status": clean_text(result.get("Status")),
             "points": to_float(result.get("Points")),
@@ -1304,13 +1329,19 @@ def build_fastest_lap_telemetry(
     reference_positions: dict[str, list] = {}
 
     for driver in selected_drivers:
-        try:
-            driver_laps = laps.pick_drivers([driver]) if hasattr(laps, "pick_drivers") else laps.pick_driver(driver)
-            lap = driver_laps.pick_fastest()
-            car_data = lap.get_car_data().add_distance()
-            position_data = lap.get_pos_data()
-        except Exception:
-            continue
+        if isinstance(session, (ArchiveSession, OpenF1Session)):
+            lap = best_timed_lap(laps[laps["Driver"] == driver])
+            if lap is None:
+                continue
+            car_data, position_data = session.lap_telemetry(lap)
+        else:
+            try:
+                driver_laps = laps.pick_drivers([driver]) if hasattr(laps, "pick_drivers") else laps.pick_driver(driver)
+                lap = driver_laps.pick_fastest()
+                car_data = lap.get_car_data().add_distance()
+                position_data = lap.get_pos_data()
+            except Exception:
+                continue
 
         samples = telemetry_records(car_data)
         if not samples:
@@ -1455,21 +1486,30 @@ def build_race_control_messages(messages: pd.DataFrame) -> list[dict[str, Any]]:
     return records
 
 
-def main() -> None:
-    args = parse_args()
-    cache_dir = Path(args.cache)
+def export_session(args, diagnostics, source) -> None:
     output_root = Path(args.output)
-
-    cache_dir.mkdir(parents=True, exist_ok=True)
-    fastf1.Cache.enable_cache(str(cache_dir))
-
-    session = fastf1.get_session(int(args.season), int(args.round), args.session)
-    session.load(
-        laps=not args.results_only,
-        telemetry=not args.results_only and not args.laps_only,
-        weather=not args.results_only and not args.laps_only,
-        messages=not args.results_only and not args.laps_only,
-    )
+    include_race_data = not (args.results_only or args.laps_only)
+    if source == "f1archive":
+        session = ArchiveSession(
+            int(args.season), int(args.round), args.session, diagnostics, args.expected_start,
+            include_weather=include_race_data, event_name=args.event_name,
+        )
+    elif source == "openf1":
+        expected_start, event_name = args.expected_start, args.event_name
+        if not expected_start or not event_name:
+            event = fastf1.get_event(int(args.season), int(args.round))
+            planned = session_scheduled_start(event, args.session)
+            if planned is None:
+                raise ValueError("The requested session is missing from the schedule")
+            expected_start, event_name = planned.isoformat(), clean_text(event.get("EventName"))
+        session = OpenF1Session(int(args.season), args.session, diagnostics, expected_start, event_name,
+                                include_weather=include_race_data)
+    else:
+        cache_dir = Path(args.cache)
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        fastf1.Cache.enable_cache(str(cache_dir))
+        session = fastf1.get_session(int(args.season), int(args.round), args.session)
+        session.load(**session_load_options(args.session, args.results_only, args.laps_only))
 
     current_session_type = session_type(str(args.session))
     try:
@@ -1478,14 +1518,17 @@ def main() -> None:
         laps = pd.DataFrame()
 
     results = safe_session_frame(session, "results")
+    if args.session.upper() in {'FP1', 'FP2', 'FP3'} and source != "openf1":
+        results = practice_results(results, laps)
     track_status = safe_session_frame(session, "track_status")
     race_control_messages = safe_session_frame(session, "race_control_messages")
     weather_data = safe_session_frame(session, "weather_data")
     driver_order = build_driver_order(results, laps)
 
     payload = {
-        "source": "fastf1",
+        "source": source,
         "generatedAt": datetime.now(timezone.utc).isoformat(),
+        "classificationVersion": 1,
         "season": str(args.season),
         "round": str(args.round),
         "session": str(args.session),
@@ -1493,7 +1536,7 @@ def main() -> None:
         "sessionName": clean_text(getattr(session, "name", args.session)),
         "totalLaps": int(laps["LapNumber"].dropna().max()) if "LapNumber" in laps.columns and not laps.empty else 0,
         "fastestLap": build_fastest_lap(laps),
-        "sessionResults": build_session_results(results),
+        "sessionResults": build_session_results(results, args.session),
         "trackStatusPeriods": build_track_status_periods(track_status, laps),
         "raceControlMessages": build_race_control_messages(race_control_messages),
         "lapTimeSeries": build_lap_time_series(laps, driver_order),
@@ -1517,7 +1560,7 @@ def main() -> None:
         payload["qualifyingAnalysis"] = qualifying_analysis
 
     telemetry_payload = None
-    if str(args.session).upper() == "R":
+    if str(args.session).upper() == "R" and include_race_data:
         telemetry = build_fastest_lap_telemetry(
             session,
             laps,
@@ -1531,8 +1574,8 @@ def main() -> None:
                 # Split mode: telemetry goes to a separate file
                 payload["telemetrySummary"] = telemetry.get("summary", [])
                 telemetry_payload = {
-                    "source": "fastf1",
-                    "generatedAt": datetime.now(timezone.utc).isoformat(),
+                    "source": source,
+                    "generatedAt": payload['generatedAt'],
                     "season": str(args.season),
                     "round": str(args.round),
                     "session": str(args.session),
@@ -1544,6 +1587,18 @@ def main() -> None:
                 # Original behavior: everything in one file
                 payload["telemetry"] = telemetry
                 payload["telemetrySummary"] = telemetry.get("summary", [])
+
+    if args.require_complete or args.source in {"auto", "openf1"}:
+        missing_fields = incomplete_snapshot_fields(payload, str(args.session), telemetry_payload)
+        if missing_fields:
+            diagnostics.missing_fields = missing_fields
+            diagnostics.category = classify_failure(missing_fields, diagnostics.requests)
+            print(
+                "FastF1 returned an incomplete snapshot; refusing to publish: "
+                + ", ".join(missing_fields),
+                file=sys.stderr,
+            )
+            raise SnapshotIncomplete()
 
     output_path = output_root / str(args.season) / str(args.round) / f"{args.session}.json"
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -1560,6 +1615,62 @@ def main() -> None:
             encoding="utf-8",
         )
         print(f"Wrote {telemetry_path}")
+
+
+def export_selected_source(args, diagnostics) -> None:
+    if args.source != "auto":
+        export_session(args, diagnostics, args.source)
+        return
+    try:
+        export_session(args, diagnostics, "f1archive")
+    except (ArchivePending, SnapshotIncomplete, requests.RequestException) as primary_error:
+        archive_category = diagnostics.category
+        archive_missing_fields = diagnostics.missing_fields
+        diagnostics.category = 'complete'
+        diagnostics.missing_fields = []
+        print(f"F1Archive unavailable ({type(primary_error).__name__}); trying OpenF1.", file=sys.stderr)
+        try:
+            export_session(args, diagnostics, "openf1")
+        except (OpenF1Pending, SnapshotIncomplete) as secondary_error:
+            if not isinstance(secondary_error, OpenF1Pending) and diagnostics.category != 'incomplete_snapshot':
+                raise
+            if isinstance(primary_error, ArchivePending):
+                diagnostics.missing_fields = []
+                raise primary_error from secondary_error
+            if archive_category == 'incomplete_snapshot':
+                diagnostics.category = 'provider_incomplete'
+                diagnostics.missing_fields = sorted(set(archive_missing_fields + diagnostics.missing_fields))
+            else:
+                diagnostics.category = archive_category
+                diagnostics.missing_fields = archive_missing_fields
+            raise primary_error from secondary_error
+
+
+def main() -> None:
+    args = parse_args()
+    diagnostics = RequestDiagnostics(emit=lambda record: print(REQUEST_PREFIX + json.dumps(record), file=sys.stderr, flush=True))
+    try:
+        with diagnostics.installed():
+            export_selected_source(args, diagnostics)
+    except ArchivePending:
+        diagnostics.category = 'archive_pending'
+        raise SystemExit(INCOMPLETE_SNAPSHOT_EXIT_CODE) from None
+    except OpenF1Pending as error:
+        diagnostics.category = 'openf1_pending'
+        print(str(error), file=sys.stderr)
+        raise SystemExit(INCOMPLETE_SNAPSHOT_EXIT_CODE) from None
+    except SnapshotIncomplete:
+        raise SystemExit(INCOMPLETE_SNAPSHOT_EXIT_CODE) from None
+    except SystemExit:
+        raise
+    except Exception as error:
+        diagnostics.category = 'fetch_error' if any(
+            item.get('exception') or (item.get('status') or 0) >= 400 for item in diagnostics.requests
+        ) else 'exporter_error'
+        print(f"Exporter failed: {type(error).__name__}", file=sys.stderr)
+        raise SystemExit(1) from None
+    finally:
+        print(DIAGNOSTIC_PREFIX + json.dumps(diagnostics.as_dict()), file=sys.stderr)
 
 
 if __name__ == "__main__":

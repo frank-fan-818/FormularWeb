@@ -1,11 +1,14 @@
+import { isResizeDeliveryNotice } from '@/utils/windowErrors';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import '@/i18n';
+import { initializeI18n } from '@/i18n';
 import App from '@/App';
-import { initWebVitals } from '@/utils/performance';
 import './index.css';
-import { logger } from '@/utils/logger';
-import { getLatestDiagnosticContext } from '@/utils/diagnostics';
+import '@/pages/Home.css';
+import '@/styles/weekend-schedule.css';
+import '@/styles/motion-system.css';
+
+await initializeI18n();
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
@@ -13,7 +16,33 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
   </React.StrictMode>,
 );
 
-initWebVitals();
+// Keep optional analytics outside the critical application bundle. The SDK
+// starts page-view tracking as soon as it loads, including SPA navigation.
+if (import.meta.env.PROD) {
+  void import('@vercel/analytics')
+    .then(({ inject }) => inject({ mode: 'production', framework: 'react' }))
+    .catch(() => {
+      // Analytics must not interrupt navigation when its chunk is unavailable.
+    });
+}
+
+const startPerformanceMonitoring = () => {
+  void import('@/utils/webVitals')
+    .then(({ initWebVitals }) => initWebVitals())
+    .catch(() => {
+      // Telemetry is non-critical and must never delay or break the application.
+    });
+};
+
+// Web Vitals reads buffered entries. Give route content the initial render
+// window before fetching telemetry, even when startup briefly reports idle.
+globalThis.setTimeout(() => {
+  if ('requestIdleCallback' in window) {
+    window.requestIdleCallback(startPerformanceMonitoring, { timeout: 2_000 });
+  } else {
+    startPerformanceMonitoring();
+  }
+}, 1_000);
 
 let loadedShellBuildId: string | null = null;
 
@@ -176,20 +205,24 @@ window.addEventListener('unhandledrejection', (event) => {
     recoverFromStaleChunk();
     return;
   }
-  logger.error({
-    event: 'exit', module: 'global', function: 'unhandledrejection',
-    status: 'failed', error: message || 'Unhandled promise rejection',
-    ...getLatestDiagnosticContext(),
-    operation: 'unhandled_promise', outcome: 'failed', reasonCode: 'unknown',
+  void import('@/utils/logger').then(({ logger }) => {
+    logger.errorWithDiagnosticContext({
+      event: 'exit', module: 'global', function: 'unhandledrejection',
+      status: 'failed', error: message || 'Unhandled promise rejection',
+      operation: 'unhandled_promise', outcome: 'failed', reasonCode: 'unknown',
+    });
   });
 });
 
 window.addEventListener('error', (event) => {
-  logger.error({
-    event: 'exit', module: 'global', function: 'window.error',
-    status: 'failed', error: event.message || 'Unhandled window error',
-    ...getLatestDiagnosticContext(),
-    operation: 'window_error', outcome: 'failed', reasonCode: 'unknown',
+  if (isResizeDeliveryNotice(event)) { event.preventDefault(); return; }
+
+  void import('@/utils/logger').then(({ logger }) => {
+    logger.errorWithDiagnosticContext({
+      event: 'exit', module: 'global', function: 'window.error',
+      status: 'failed', error: event.message || 'Unhandled window error',
+      operation: 'window_error', outcome: 'failed', reasonCode: 'unknown',
+    });
   });
 });
 

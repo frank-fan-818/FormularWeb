@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import { useLocation, useParams } from 'react-router-dom';
-import dayjs from 'dayjs';
+import { isAfterLocalDateEnd } from '@/utils/dateTime';
 import {
   useFastF1RaceAnalytics,
   useFastF1RaceTelemetry,
@@ -24,6 +24,8 @@ import { useRaceDeferredSessions } from '@/hooks/race/useRaceDeferredSessions';
 import { useRacePrimaryResults } from '@/hooks/race/useRacePrimaryResults';
 import { getRaceAggregateState, useRaceDiagnostics } from '@/hooks/race/useRaceDiagnostics';
 import { useAppStore } from '@/store';
+import { useAuthSession } from '@/hooks/useAuthSession';
+import { isFeatureEnabled } from '@/utils/featureFlags';
 import type { FiaRaceUpgradeSummary } from '@/api/fiaCarUpgrades';
 import type {
   FastF1RaceAnalytics,
@@ -39,7 +41,10 @@ import type {
   DriverPostRaceTelemetrySummary,
 } from '@/types';
 import { getSupabaseCircuitId } from '@/utils/circuitIds';
-import { getRaceRouteSection } from '@/utils/race/raceSessionState';
+import {
+  getPreferredSprintQualifyingSessionCode,
+  getRaceRouteSection,
+} from '@/utils/race/raceSessionState';
 import { getRaceSeasonFromSearch } from '@/utils/raceRoute';
 
 // ---- Types for context ----
@@ -52,8 +57,11 @@ export interface RaceDataContextValue {
 
   // Race info
   raceInfo: Race | null;
+  seasonRaces: Race[];
   seasonLoading: boolean;
   primaryLoading: boolean;
+  raceResultsLoading: boolean;
+  qualifyingResultsLoading: boolean;
   raceLoadError: Error | null;
   retryRaceData: () => void;
   isPastRace: boolean;
@@ -130,6 +138,8 @@ interface RaceDataProviderProps {
 }
 
 export function RaceDataProvider({ children }: RaceDataProviderProps) {
+  const { session } = useAuthSession();
+  const member = Boolean(session);
   const { round } = useParams<{ round: string }>();
   const location = useLocation();
   const { currentSeason } = useAppStore();
@@ -162,11 +172,13 @@ export function RaceDataProvider({ children }: RaceDataProviderProps) {
     raceInfo,
     routeSection,
     activeSessionTab,
+    allowAnalytics: member,
+    discoveryEnabled: !primaryResults.loading,
     flowId: diagnosticFlowId,
   });
-  const isPastRace = Boolean(raceInfo && dayjs().isAfter(dayjs(raceInfo.date).endOf('day')));
+  const isPastRace = Boolean(raceInfo && isAfterLocalDateEnd(raceInfo.date));
   // Race analytics also powers the weather summary on the information tab.
-  const shouldLoadRaceFastF1 = routeSection === 'race' || routeSection === 'info';
+  const shouldLoadRaceFastF1 = member && (routeSection === 'race' || routeSection === 'info');
   const {
     data: fastF1Analytics,
     loading: fastF1AnalyticsLoading,
@@ -182,7 +194,7 @@ export function RaceDataProvider({ children }: RaceDataProviderProps) {
     loading: racePreviewLoading,
     error: racePreviewError,
     retry: retryRacePreview,
-  } = useRacePreviewSummary(season, round, previewCircuitId, routeSection === 'info');
+  } = useRacePreviewSummary(season, round, previewCircuitId, member && routeSection === 'info');
   const {
     data: raceUpgradeSummary,
     loading: raceUpgradeLoading,
@@ -197,19 +209,28 @@ export function RaceDataProvider({ children }: RaceDataProviderProps) {
     return isPastRace ? 'post' : 'pre';
   }, [isPastRace, raceInfo]);
   const activeWeekendMode = defaultWeekendMode;
-  const shouldLoadFastF1Qualifying = routeSection === 'qualifying';
-  const shouldLoadFastF1SprintQualifying = deferredSessions.availableTabs.includes('sprintQualifying')
-    && (routeSection === 'qualifying' || routeSection === 'sprint');
-  const shouldLoadFastF1Sprint = deferredSessions.availableTabs.includes('sprint')
-    && routeSection === 'sprint';
+  const shouldLoadFastF1Qualifying = member && (routeSection === 'qualifying'
+    || (routeSection === 'race' && isFeatureEnabled('fastf1-duel')));
+  const sprintQualifyingSessionCode = getPreferredSprintQualifyingSessionCode(season);
+  const shouldLoadFastF1SprintQualifying = member && (routeSection === 'sprint'
+    || (routeSection === 'qualifying' && deferredSessions.availableTabs.includes('sprintQualifying')));
+  const shouldLoadFastF1Sprint = member && routeSection === 'sprint';
   const { data: fastF1QualifyingAnalytics } = useFastF1SessionAnalytics(
     season, round, 'Q', shouldLoadFastF1Qualifying, diagnosticFlowId,
   );
   const { data: fastF1SprintQualifyingAnalytics } = useFastF1SessionAnalytics(
-    season, round, 'SQ', shouldLoadFastF1SprintQualifying, diagnosticFlowId,
+    season,
+    round,
+    'SQ',
+    shouldLoadFastF1SprintQualifying && sprintQualifyingSessionCode === 'SQ',
+    diagnosticFlowId,
   );
   const { data: fastF1SprintShootoutAnalytics } = useFastF1SessionAnalytics(
-    season, round, 'SS', shouldLoadFastF1SprintQualifying, diagnosticFlowId,
+    season,
+    round,
+    'SS',
+    shouldLoadFastF1SprintQualifying && sprintQualifyingSessionCode === 'SS',
+    diagnosticFlowId,
   );
   const { data: fastF1SprintAnalytics } = useFastF1SessionAnalytics(
     season, round, 'S', shouldLoadFastF1Sprint, diagnosticFlowId,
@@ -219,7 +240,7 @@ export function RaceDataProvider({ children }: RaceDataProviderProps) {
     loading: fastF1TelemetryLoading,
     error: fastF1TelemetryError,
     load: loadFastF1Telemetry,
-  } = useFastF1RaceTelemetry(season, round, 'R', diagnosticFlowId);
+  } = useFastF1RaceTelemetry(season, member ? round : undefined, 'R', diagnosticFlowId);
 
   // ---- Effects ----
 
@@ -268,8 +289,11 @@ export function RaceDataProvider({ children }: RaceDataProviderProps) {
     round: round || '',
     diagnosticFlowId,
     raceInfo,
+    seasonRaces: races,
     seasonLoading,
     primaryLoading: primaryResults.loading,
+    raceResultsLoading: primaryResults.raceLoading,
+    qualifyingResultsLoading: primaryResults.qualifyingLoading,
     raceLoadError,
     retryRaceData,
     isPastRace,
@@ -316,8 +340,11 @@ export function RaceDataProvider({ children }: RaceDataProviderProps) {
     round,
     diagnosticFlowId,
     raceInfo,
+    races,
     seasonLoading,
     primaryResults.loading,
+    primaryResults.raceLoading,
+    primaryResults.qualifyingLoading,
     raceLoadError,
     retryRaceData,
     isPastRace,

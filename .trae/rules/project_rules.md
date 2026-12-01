@@ -70,6 +70,16 @@ From Andrej Karpathy's observations on LLM coding pitfalls:
 - Review `git diff` before commit
 - Prefer feature branches over direct `main` edits
 
+### Explicit Submission Before Release
+
+- Default to local modifications and verification, accumulating related changes until the user explicitly says "提交", "提交到 GitHub", "commit", or equivalent for the current batch. Do not automatically commit, push, open a PR, merge or deploy after a small change.
+- Prior submission/release authorization applies only to its batch, not future edits. Routine UI/code/rule requests do not authorize submission. Wait for the user's signal without repeatedly asking to commit.
+- Deployment/release wording does not override the explicit commit gate. If deployment requires uncommitted changes, report that submission is awaiting the user's instruction instead of automatically committing.
+- Once submission is authorized, include all related application, configuration, test, documentation and requested rule changes in the batch. Preserve unrelated user work and exclude secrets, generated artifacts and private exports.
+- Submission alone does not authorize production deployment. When both submission and release are explicitly authorized, finish validation, version preparation, security scanning, commit/push, PR merge under repository policy, production deployment and verification as one workflow.
+- For an authorized release, align GitHub and production; record the deployed SHA/version/build and synchronize the health-check expected version. A dirty upload or feature-branch-only push does not complete the release.
+- Never bypass branch protection, checks or reviews. Report partial completion and pending steps accurately; do not ask again for steps already authorized for the current batch.
+
 ### Recommended Flow
 ```bash
 git status
@@ -112,5 +122,6 @@ Use `.trae/skills/` as the project-specific skill source. Do not treat skill fil
 - For new API endpoints: follow contract-first flow in `docs/engineering-specification.md` §1.5
 - For multi-step data pipelines: follow workflow design flow in `docs/engineering-specification.md` §2.3-2.5
 - Run `version-manager` before version bumps or tags
+- The first stable Web release can explicitly move from `0.x.x` to `1.0.0`; preparing the source version does not prove publication or replace release verification.
 - Run `github-security-check` before pushing
 - If versioning and pushing both apply, run `version-manager`, then `github-security-check`, then commit/push steps

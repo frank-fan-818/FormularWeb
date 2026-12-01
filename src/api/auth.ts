@@ -1,3 +1,6 @@
+import { AuthCaptchaRequiredError, AuthUnavailableError } from '@/utils/authErrors';
+import { getTurnstileSiteKey } from '@/utils/turnstile';
+export { AuthUnavailableError, getAuthErrorMessage } from '@/utils/authErrors';
 import { z } from 'zod';
 import { isSupabaseConfigured, supabase } from '@/utils/supabase';
 
@@ -9,12 +12,6 @@ export const newPasswordSchema = z.string()
   .regex(/[A-Za-z]/, 'Password must contain a letter')
   .regex(/[0-9]/, 'Password must contain a number');
 
-export class AuthUnavailableError extends Error {
-  constructor() {
-    super('Authentication is not configured');
-    this.name = 'AuthUnavailableError';
-  }
-}
 
 function ensureAuthConfigured(): void {
   if (!isSupabaseConfigured) {
@@ -22,57 +19,47 @@ function ensureAuthConfigured(): void {
   }
 }
 
-export function getAuthErrorMessage(error: unknown): string {
-  if (error instanceof AuthUnavailableError) {
-    return '身份服务暂未配置，请稍后再试。';
-  }
 
-  const message = error instanceof Error ? error.message.toLowerCase() : '';
-  if (message.includes('invalid login credentials')) {
-    return '邮箱或密码不正确。';
-  }
-  if (message.includes('email not confirmed')) {
-    return '请先完成邮箱验证后再登录。';
-  }
-  if (message.includes('rate limit') || message.includes('too many')) {
-    return '请求过于频繁，请稍后再试。';
-  }
-  if (message.includes('network') || message.includes('fetch')) {
-    return '网络连接异常，请检查网络后重试。';
-  }
-
-  return '身份服务暂时不可用，请稍后重试。';
+function captchaOptions(token?: string): { captchaToken?: string } {
+  const captchaToken = token?.trim();
+  if (getTurnstileSiteKey() && !captchaToken) throw new AuthCaptchaRequiredError();
+  return captchaToken ? { captchaToken } : {};
 }
 
 export const authApi = {
-  async signIn(email: string, password: string): Promise<void> {
+  async signIn(email: string, password: string, captchaToken?: string): Promise<void> {
     ensureAuthConfigured();
+    const captcha = captchaOptions(captchaToken);
     const credentials = {
       email: emailSchema.parse(email),
       password: signInPasswordSchema.parse(password),
+      ...(captcha.captchaToken ? { options: captcha } : {}),
     };
     const { error } = await supabase.auth.signInWithPassword(credentials);
     if (error) throw error;
   },
 
-  async signUp(email: string, password: string): Promise<void> {
+  async signUp(email: string, password: string, captchaToken?: string): Promise<void> {
     ensureAuthConfigured();
+    const captcha = captchaOptions(captchaToken);
     const credentials = {
       email: emailSchema.parse(email),
       password: newPasswordSchema.parse(password),
       options: {
-        emailRedirectTo: `${window.location.origin}/login`,
+        ...captcha,
+        emailRedirectTo: `${window.location.origin}/login?verified=1`,
       },
     };
     const { error } = await supabase.auth.signUp(credentials);
     if (error) throw error;
   },
 
-  async requestPasswordReset(email: string): Promise<void> {
+  async requestPasswordReset(email: string, captchaToken?: string): Promise<void> {
     ensureAuthConfigured();
+    const captcha = captchaOptions(captchaToken);
     const { error } = await supabase.auth.resetPasswordForEmail(
       emailSchema.parse(email),
-      { redirectTo: `${window.location.origin}/login` },
+      { redirectTo: `${window.location.origin}/reset-password`, ...captcha },
     );
     if (error) throw error;
   },

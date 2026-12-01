@@ -1,5 +1,7 @@
+import { MemberAccess } from '@/components/auth/AccessGate';
+import { useAuthSession } from '@/hooks/useAuthSession';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
-import { useTranslation } from 'react-i18next';
+import { useTranslation } from '@/i18n';
 import { Button, Card, Table, Tabs } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useRaceData } from './RaceContext';
@@ -8,7 +10,6 @@ import {
 } from '@/pages/Race/shared/constants';
 import { buildLapPaceOption } from '@/pages/Race/shared/charts/lapPace';
 import { buildTyreStrategyOption } from '@/pages/Race/shared/charts/tyreStrategy';
-import { buildRankingBarOption } from '@/pages/Race/shared/charts/rankingBar';
 import { getCompoundColor, formatSessionSeconds } from '@/pages/Race/shared/charts/helpers';
 import {
   buildFastF1Summary,
@@ -26,10 +27,16 @@ import { formatCompoundWithCode } from '@/utils/tyreCompounds';
 import { formatSeconds } from '@/utils/raceDetailFormatters';
 import type { QualifyingResult, Result } from '@/types';
 import { RacePageIntro } from '@/pages/Race/shared/components/RacePageIntro';
+import { TimingBeacon, ChartLoadingBeacon } from '@/components/loading/TimingBeacon';
+import {
+  getSessionDataPhase,
+  getSessionUnavailableCopy,
+} from '@/utils/race/sessionDataAvailability';
 
 const LazyEChartsPanel = lazy(() => import('@/components/charts/EChartsPanel'));
 
 const RaceSprint = () => {
+  const { session } = useAuthSession();
   const { t } = useTranslation();
   const {
     season,
@@ -45,6 +52,7 @@ const RaceSprint = () => {
     loadedSessionTabs,
     sessionLoadErrors,
     retrySession,
+    raceInfo,
   } = useRaceData();
 
   // Local UI state for sprint-specific filtering
@@ -111,28 +119,11 @@ const RaceSprint = () => {
     [activeSprintQualifyingAnalytics],
   );
 
-  // ---- Sprint qualifying ranking bar (use buildPracticeRanking as sector time ranking) ----
+  // ---- Sprint qualifying sector time ranking ----
   const sprintQualifyingRanking = useMemo(
     () => buildPracticeRanking(activeSprintQualifyingAnalytics),
     [activeSprintQualifyingAnalytics],
   );
-
-  const sprintQualifyingRankingBarOption = useMemo(() => {
-    if (!sprintQualifyingRanking.length) {
-      return null;
-    }
-    return buildRankingBarOption(
-      t('sprintQualifying'),
-      t('lapTime'),
-      sprintQualifyingRanking.map((item, _idx) => ({
-        label: item.driver,
-        value: item.bestTimeSeconds,
-        displayValue: item.bestTime,
-        color: getTeamColor(item.constructorId),
-      })),
-      (value: number) => formatSessionSeconds(value),
-    );
-  }, [sprintQualifyingRanking, t]);
 
   // ---- Sprint race charts ----
   const hasFastF1Sprint = Boolean(fastF1SprintAnalytics?.lapTimeSeries?.length);
@@ -301,18 +292,18 @@ const RaceSprint = () => {
     || sprintRaceTableData.length > 0
     || Boolean(activeSprintQualifyingAnalytics)
     || Boolean(fastF1SprintAnalytics);
+  const isScheduledSprintWeekend = Boolean(
+    raceInfo?.SprintQualifying || raceInfo?.Sprint || raceInfo?.isSprintWeekend,
+  );
   const hasDeferredSprintError = Boolean(
     sessionLoadErrors.sprintQualifying || sessionLoadErrors.sprint,
   );
 
-  if (!primaryLoading && !loadingSessionTabs.length && !hasDeferredSprintError && !hasSprintData) {
+  if (!primaryLoading && !loadingSessionTabs.length && !hasDeferredSprintError && !hasSprintData && !isScheduledSprintWeekend) {
     return (
       <div className="fastf1-analytics-section">
         <RacePageIntro
-          index="04"
-          eyebrow="SPRINT WEEKEND / 冲刺周末"
-          title="更短的赛程，更快的决策"
-          description="冲刺周末数据发布后，这里会把冲刺排位与冲刺正赛合并成一条紧凑的速度故事。"
+          title="冲刺周末"
         />
         <Card className="race-empty-command-card">
           <p>{'\u672C\u573A\u6BD4\u8D5B\u65E0\u51B2\u523A\u8D5B'}</p>
@@ -338,10 +329,23 @@ const RaceSprint = () => {
       );
     }
     if (loadingSessionTabs.includes(sessionKey)) {
-      return <Card loading className="race-empty-command-card" />;
+      return <Card className="race-empty-command-card"><TimingBeacon variant="inline" label={sessionKey === 'sprintQualifying' ? '正在加载冲刺排位成绩' : '正在加载冲刺赛成绩'} /></Card>;
     }
     if (loadedSessionTabs.includes(sessionKey)) {
-      return <Card className="race-empty-command-card"><div className="race-weekend-empty">{t('noPreviewData')}</div></Card>;
+      const isSprintQualifying = sessionKey === 'sprintQualifying';
+      const copy = getSessionUnavailableCopy({
+        label: isSprintQualifying ? '冲刺排位' : '冲刺赛',
+        phase: getSessionDataPhase(isSprintQualifying ? raceInfo?.SprintQualifying : raceInfo?.Sprint),
+      });
+      return (
+        <Card className="race-empty-command-card">
+          <div className="race-weekend-empty">
+            <strong>{copy.title}</strong>
+            <span>{copy.description}</span>
+            {copy.canRetry ? <Button onClick={() => retrySession(sessionKey)}>重试此场次</Button> : null}
+          </div>
+        </Card>
+      );
     }
     return null;
   };
@@ -355,7 +359,7 @@ const RaceSprint = () => {
         <div className="fastf1-analysis-stack">
           {renderDeferredSessionState(
             'sprintQualifying',
-            sprintQualifyingTableData.length > 0 || Boolean(sprintQualifyingRankingBarOption),
+            sprintQualifyingTableData.length > 0 || sprintQualifyingRanking.length > 0,
           )}
           {/* Qualifying results table */}
           {sprintQualifyingTableData.length > 0 && (
@@ -377,30 +381,6 @@ const RaceSprint = () => {
                 size="small"
                 scroll={{ x: 'max-content' }}
               />
-            </Card>
-          )}
-
-          {/* Best sector times / ranking bar chart */}
-          {sprintQualifyingRankingBarOption && (
-            <Card
-              className="fastf1-chart-card"
-              title={
-                <div className="fastf1-chart-header">
-                  <div>
-                    <h3 className="fastf1-chart-title">{t('lapPace')}</h3>
-                    <p>{t('lapPaceDescription')}</p>
-                  </div>
-                </div>
-              }
-            >
-              <Suspense fallback={<div className="race-weekend-empty">{t('loading')}</div>}>
-                <LazyEChartsPanel
-                  chartKey={`sprint-qualifying-ranking-${season}-${round}`}
-                  height={isMobile ? 340 : 440}
-                  option={sprintQualifyingRankingBarOption}
-                  ariaLabel="车手冲刺排位最快圈成绩与差距排名图。"
-                />
-              </Suspense>
             </Card>
           )}
 
@@ -592,7 +572,7 @@ const RaceSprint = () => {
                   ))}
                 </div>
               ) : null}
-              <Suspense fallback={<div className="race-weekend-empty">{t('loading')}</div>}>
+              <Suspense fallback={<ChartLoadingBeacon label="Rendering sprint strategy" />}>
                 <LazyEChartsPanel
                   chartKey={`sprint-laps-${season}-${round}`}
                   height={isMobile ? 300 : 430}
@@ -629,7 +609,7 @@ const RaceSprint = () => {
                 </div>
               }
             >
-              <Suspense fallback={<div className="race-weekend-empty">{t('loading')}</div>}>
+              <Suspense fallback={<ChartLoadingBeacon label="Rendering sprint classification" />}>
                 <LazyEChartsPanel
                   chartKey={`sprint-tyre-strategy-${season}-${round}`}
                   height={isMobile ? 320 : 400}
@@ -647,31 +627,10 @@ const RaceSprint = () => {
   return (
     <div className="fastf1-analytics-section">
       <RacePageIntro
-        index="04"
-        eyebrow="SPRINT WEEKEND / 冲刺周末"
-        title="短赛程，把每一次失误都放大"
-        description="从冲刺排位到冲刺正赛，连续阅读单圈速度、比赛节奏与有限轮胎选择下的得失。"
-        aside={fastF1SprintSummary ? (
-          <div className="fastf1-summary-strip" aria-label={t('fastF1Analysis')}>
-            <span>
-              {fastF1SprintSummary.driverCount}
-              {' '}
-              {t('drivers')}
-            </span>
-            <span>
-              {fastF1SprintSummary.maxLap}
-              {' '}
-              {t('summaryLaps')}
-            </span>
-            <span>
-              {fastF1SprintSummary.stints}
-              {' '}
-              {t('stints')}
-            </span>
-          </div>
-        ) : null}
+        title="冲刺周末"
       />
 
+      {!session ? <MemberAccess feature="圈速与策略分析">{null}</MemberAccess> : null}
       <Tabs
         className="race-analysis-tabs race-sprint-tabs"
         defaultActiveKey="sprintQualifying"

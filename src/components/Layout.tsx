@@ -1,12 +1,21 @@
 import { Suspense, lazy, useEffect, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { useTranslation } from 'react-i18next';
-import { useSeasonsCached } from '@/hooks/useSeasonDataCached';
+import { useTranslation } from '@/i18n';
+import { useSeasonRacesCached, useSeasonsCached } from '@/hooks/useSeasonDataCached';
+import { useRacesByStatus } from '@/hooks/useRaceStatus';
 import { useAppStore } from '@/store';
+import { useAuthSession } from '@/hooks/useAuthSession';
 import { buildRaceSeasonLocation, getRaceSeasonFromSearch } from '@/utils/raceRoute';
+import SiteCredit from '@/components/SiteCredit';
 import './Layout.css';
 
+const preloadRoute = (pathname: string) => {
+  void import('@/utils/routePreload').then((module) => module.preloadRoute(pathname));
+};
+
 const GlobalSearchBox = lazy(() => import('@/components/GlobalSearchBox'));
+const RaceWeekendSignal = lazy(() => import('@/components/RaceWeekendSignal')
+  .then((module) => ({ default: module.RaceWeekendSignal })));
 
 interface IconProps {
   className?: string;
@@ -48,6 +57,13 @@ const SeasonIcon = ({ className }: IconProps) => (
     <path d="M4 10h16" />
     <path d="M8 13.5h3" />
     <path d="M13 13.5h3" />
+  </IconBase>
+);
+
+const NewsIcon = ({ className }: IconProps) => (
+  <IconBase className={className}>
+    <rect x="4" y="4" width="16" height="16" rx="2" />
+    <path d="M8 8h8M8 12h8M8 16h3M14 16h2" />
   </IconBase>
 );
 
@@ -173,10 +189,15 @@ const resolveActiveNavKey = (pathname: string) => {
     return '/seasons';
   }
 
+  if (pathname === '/news' || pathname.startsWith('/news/')) return '/news';
+  if (pathname === '/pit-stops') return '/pit-stops';
+
   return '';
 };
 
 const LayoutComponent = () => {
+  const { session } = useAuthSession();
+  const accountLabel = session ? '我的账号' : '游客 · 登录';
   const navigate = useNavigate();
   const location = useLocation();
   const { i18n, t } = useTranslation();
@@ -192,12 +213,14 @@ const LayoutComponent = () => {
     searchPlaceholder: t('searchPlaceholder'),
     appName: t('appName'),
     currentSeason: t('currentSeason'),
-    account: t('account'),
+    account: t('loginTitle'),
   };
   const navItems = [
     { key: '/', icon: HomeIcon, label: t('home') },
+    { key: '/news', icon: NewsIcon, label: t('newsTitle') },
     { key: '/seasons', icon: SeasonIcon, label: t('seasonStandings') },
     { key: '/races', icon: RaceIcon, label: t('races') },
+    { key: '/pit-stops', icon: ConstructorIcon, label: i18n.language === 'en' ? 'Pit stops' : '进站榜' },
     { key: '/drivers', icon: DriverIcon, label: t('drivers') },
     { key: '/constructors', icon: ConstructorIcon, label: t('constructors') },
     { key: '/circuits', icon: CircuitIcon, label: t('circuits') },
@@ -209,6 +232,9 @@ const LayoutComponent = () => {
   const displayedSeason = location.pathname.startsWith('/races/')
     ? getRaceSeasonFromSearch(location.search, currentSeason)
     : currentSeason;
+  const { races: shellRaces } = useSeasonRacesCached(displayedSeason);
+  const { ongoingRace: shellOngoingRace, nextRace: shellNextRace } = useRacesByStatus(shellRaces);
+  const shellFocusRace = shellOngoingRace ?? shellNextRace;
 
   useEffect(() => {
     const checkMobile = () => {
@@ -297,7 +323,6 @@ const LayoutComponent = () => {
         value={language}
         onChange={(event) => {
           const nextLanguage = event.target.value === 'en' ? 'en' : 'zh-CN';
-          localStorage.setItem('i18nextLng', nextLanguage);
           void i18n.changeLanguage(nextLanguage);
         }}
         className="season-select-native"
@@ -332,7 +357,9 @@ const LayoutComponent = () => {
   );
 
   const handleAuthAction = () => {
-    navigate('/login');
+    navigate('/login', {
+      state: { from: `${location.pathname}${location.search}` },
+    });
   };
 
   const authButton = (
@@ -340,10 +367,10 @@ const LayoutComponent = () => {
       type="button"
       className="auth-trigger-btn"
       onClick={handleAuthAction}
-      aria-label={text.account}
-      title={text.account}
+      aria-label={accountLabel}
+      title={session?.user.email || accountLabel}
     >
-      {text.account}
+      {accountLabel}
     </button>
   );
 
@@ -364,6 +391,7 @@ const LayoutComponent = () => {
 
   return (
     <div className="app-layout">
+      <a className="skip-to-content" href="#main-content">跳转到主要内容</a>
       {isMobile && mounted ? (
         <div
           className={`sidebar-overlay ${mobileSidebarOpen ? 'visible' : ''}`}
@@ -393,6 +421,9 @@ const LayoutComponent = () => {
                   type="button"
                   className={`sidebar-nav-button ${isActive ? 'is-active' : ''}`}
                   onClick={() => handleMenuClick(item.key)}
+                  onPointerEnter={() => preloadRoute(item.key)}
+                  onPointerDown={() => preloadRoute(item.key)}
+                  onFocus={() => preloadRoute(item.key)}
                   aria-current={isActive ? 'page' : undefined}
                 >
                   <Icon className="sidebar-nav-icon" />
@@ -446,11 +477,20 @@ const LayoutComponent = () => {
           ) : null}
         </header>
 
-        <main className="content">
+        {location.pathname !== '/' && shellFocusRace ? (
+          <Suspense fallback={null}>
+            <RaceWeekendSignal race={shellFocusRace} ongoing={Boolean(shellOngoingRace)} />
+          </Suspense>
+        ) : null}
+
+        <main className="content" id="main-content" tabIndex={-1}>
           <div className="content-inner">
-            <Outlet />
+            <div className="motion-route-shell" key={location.pathname}>
+              <Outlet />
+            </div>
           </div>
         </main>
+        <footer className="site-footer"><SiteCredit /></footer>
       </div>
     </div>
   );

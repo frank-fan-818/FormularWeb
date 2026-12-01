@@ -45,6 +45,7 @@ export interface Race {
   Qualifying?: SessionSchedule;
   Sprint?: SessionSchedule;
   SprintQualifying?: SessionSchedule;
+  isSprintWeekend?: boolean;
 }
 
 export interface SessionSchedule {
@@ -261,6 +262,8 @@ export interface BestFinishSummary {
   seasons: string[];
 }
 
+export type DriverParticipationStatus = 'entered_without_start' | 'test_reserve';
+
 export interface DriverHistoryProfile {
   driverId: string;
   permanentNumber: string;
@@ -270,6 +273,9 @@ export interface DriverHistoryProfile {
   familyName: string;
   dateOfBirth: string;
   nationality: string;
+  entryCount?: number;
+  participationStatus?: DriverParticipationStatus;
+  participationNote?: string;
   recentConstructorName: string;
   recentConstructorId: string;
   careerSummary: HistoryCareerSummary;
@@ -686,6 +692,7 @@ export interface FastF1RaceAnalytics {
 
 export * from './raceDetail';
 export * from './supabaseRows';
+export * from './racePrediction';
 export * from './diagnostics';
 
 export interface FastF1TelemetryPayload {

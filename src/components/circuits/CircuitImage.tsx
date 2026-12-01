@@ -1,159 +1,73 @@
-import { useEffect, useState } from 'react';
-import { resolveCircuitImageSvg, resolveCircuitImageUrl } from '@/utils/circuitImageResolver';
+import { useRef, useState } from 'react';
+import { getCircuitDetailedMap } from '@/data/circuitDetailedMaps';
+import './CircuitImage.css';
 
 interface CircuitImageProps {
   alt: string;
   circuitId: string;
   className?: string;
-  showSectors?: boolean;
+  variant?: 'preview' | 'technical';
 }
 
-const TEXT = {
-  unavailable: '\u8d5b\u9053\u56fe\u6682\u4e0d\u53ef\u7528',
-  loading: '\u8d5b\u9053\u56fe\u52a0\u8f7d\u4e2d',
-};
-
-interface InlineCircuitSvg {
-  width: string;
-  height: string;
-  path: string;
+function MapUnavailable({ message = '暂无官网赛道图' }: { message?: string }) {
+  return <div className="circuit-map-unavailable" role="status">{message}</div>;
 }
 
-const SVG_ATTRIBUTE_PATTERN = (name: string) => new RegExp(`${name}=("|')([^"']+)\\1`);
-
-function parseCircuitSvg(svgText: string): InlineCircuitSvg | null {
-  const path = svgText.match(/<path[^>]*\sd=("|')([^"']+)\1/)?.[2];
-  if (!path) {
-    return null;
-  }
-
-  return {
-    width: svgText.match(SVG_ATTRIBUTE_PATTERN('width'))?.[2] || '500',
-    height: svgText.match(SVG_ATTRIBUTE_PATTERN('height'))?.[2] || '500',
-    path,
-  };
-}
-
-function svgTextToDataUrl(svgText: string): string {
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgText)}`;
-}
-
-const CircuitImage = ({ alt, circuitId, className, showSectors = false }: CircuitImageProps) => {
-  const [imageUrl, setImageUrl] = useState('');
-  const [imageFailed, setImageFailed] = useState(false);
-  const [inlineSvg, setInlineSvg] = useState<InlineCircuitSvg | null>(null);
+function OfficialCircuitImage({ map, alt, className, variant = 'preview' }: CircuitImageProps & {
+  map: NonNullable<ReturnType<typeof getCircuitDetailedMap>>;
+}) {
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const zoomRef = useRef<HTMLDialogElement>(null);
+  if (failed) return <MapUnavailable message="官网赛道图暂不可用" />;
 
-  useEffect(() => {
-    let cancelled = false;
-
-    setImageFailed(false);
-    setInlineSvg(null);
-    setImageUrl('');
-    setLoading(true);
-
-    const resolveImage = showSectors
-      ? resolveCircuitImageSvg(circuitId, 'black-outline').then((svgText) => {
-        if (!svgText) {
-          return '';
-        }
-
-        const parsedSvg = parseCircuitSvg(svgText);
-        if (!cancelled) {
-          setInlineSvg(parsedSvg);
-        }
-
-        return parsedSvg ? '' : svgTextToDataUrl(svgText);
-      })
-      : resolveCircuitImageUrl(circuitId, 'black-outline');
-
-    resolveImage
-      .then((resolvedUrl) => {
-        if (!cancelled && resolvedUrl) {
-          setImageUrl(resolvedUrl);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setInlineSvg(null);
-          setImageUrl('');
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [circuitId, showSectors]);
-
-  if (loading) {
-    return (
-      <div
-        className={showSectors ? 'circuit-sector-frame circuit-image-loading' : 'circuit-image-loading'}
-        aria-label={TEXT.loading}
-      />
-    );
-  }
-
-  if ((!imageUrl && !inlineSvg) || imageFailed) {
-    return (
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          minHeight: 240,
-          color: '#8c8c8c',
-        }}
-      >
-        {TEXT.unavailable}
-      </div>
-    );
-  }
-
-  if (showSectors && inlineSvg) {
-    return (
-      <div className="circuit-sector-map">
-        <svg
-          viewBox={`0 0 ${inlineSvg.width} ${inlineSvg.height}`}
-          role="img"
-          aria-label={alt}
-          className={className}
-        >
-          <path className="sector-map-shadow" d={inlineSvg.path} pathLength={100} />
-          <path className="sector-map-base" d={inlineSvg.path} pathLength={100} />
-          <path className="sector-map-sector sector-map-sector-1" d={inlineSvg.path} pathLength={100} />
-          <path className="sector-map-sector sector-map-sector-2" d={inlineSvg.path} pathLength={100} />
-          <path className="sector-map-sector sector-map-sector-3" d={inlineSvg.path} pathLength={100} />
-        </svg>
-      </div>
-    );
-  }
+  const image = (
+    <img
+      src={map.asset}
+      alt={alt}
+      className={[className, loading ? 'circuit-map-image--pending' : ''].filter(Boolean).join(' ')}
+      width={map.width}
+      height={map.height}
+      loading={variant === 'preview' ? 'lazy' : 'eager'}
+      decoding="async"
+      aria-hidden={loading || undefined}
+      onLoad={() => setLoading(false)}
+      onError={() => setFailed(true)}
+    />
+  );
 
   return (
-    <div
-      className={showSectors ? 'circuit-sector-frame' : undefined}
-      style={{
-        minHeight: 240,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        position: 'relative',
-      }}
-    >
-      <img
-        src={imageUrl}
-        alt={alt}
-        className={className}
-        decoding="async"
-        onError={() => setImageFailed(true)}
-      />
+    <div className={`circuit-detailed-map circuit-detailed-map--${variant}`} data-map-year={map.year} aria-busy={loading}>
+      {loading ? (
+        <div className="circuit-image-loading" role="status" aria-label="赛道图加载中">
+          <span className="loading-indicator" aria-hidden="true" />
+        </div>
+      ) : null}
+      {variant === 'technical' ? (
+        <>
+          <button type="button" className="circuit-detailed-map__open" aria-label={`放大${alt}赛道图`}
+            disabled={loading} onClick={() => zoomRef.current?.showModal()}>
+            {image}
+            {!loading ? <span className="circuit-detailed-map__zoom" aria-hidden="true">放大 ↗</span> : null}
+          </button>
+          <dialog ref={zoomRef} className="circuit-map-zoom" aria-label={`${alt}赛道图`}>
+            <div className="circuit-map-zoom__header">
+              <strong>{alt}</strong>
+              <button type="button" onClick={() => zoomRef.current?.close()} aria-label="关闭赛道图">关闭</button>
+            </div>
+            <div className="circuit-map-zoom__canvas">
+              <img className="circuit-map-zoom__image" src={map.asset} alt={alt} width={map.width} height={map.height} loading="lazy" />
+            </div>
+          </dialog>
+        </>
+      ) : image}
     </div>
   );
-};
+}
 
-export default CircuitImage;
+export default function CircuitImage(props: CircuitImageProps) {
+  const map = getCircuitDetailedMap(props.circuitId);
+  return map
+    ? <OfficialCircuitImage key={`${map.asset}-${props.variant || 'preview'}`} {...props} map={map} />
+    : <MapUnavailable />;
+}

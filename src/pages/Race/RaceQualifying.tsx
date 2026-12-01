@@ -1,20 +1,19 @@
-import { lazy, Suspense, useMemo } from 'react';
-import { useTranslation } from 'react-i18next';
+import { MemberAccess } from '@/components/auth/AccessGate';
+import { useAuthSession } from '@/hooks/useAuthSession';
+import { useMemo } from 'react';
+import { useTranslation } from '@/i18n';
 import { Card, Table, Tabs } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useRaceData } from './RaceContext';
-import {
-  LIGHT_TAG_COLORS,
-  DRIVER_COLORS,
-} from '@/pages/Race/shared/constants';
-import { buildRankingBarOption } from '@/pages/Race/shared/charts/rankingBar';
-import { type RankingChartRow, formatSessionSeconds } from '@/pages/Race/shared/charts/helpers';
+import { LIGHT_TAG_COLORS } from '@/pages/Race/shared/constants';
+import { formatSessionSeconds } from '@/pages/Race/shared/charts/helpers';
 import {
   buildFastF1QualifyingRows,
   buildDriverLookup,
   buildConstructorLookup,
 } from '@/pages/Race/shared/sessionData';
 import { RacePageIntro } from '@/pages/Race/shared/components/RacePageIntro';
+import { OfficialClassificationTable } from '@/pages/Race/shared/components/OfficialClassificationTable';
 import {
   formatSignedSeconds,
   getGapToneClassName,
@@ -23,9 +22,12 @@ import { getTeamColor, normalizeConstructorId } from '@/utils/teamColors';
 import type {
   FastF1QualifyingBestLap,
   FastF1TeamMateComparison,
+  QualifyingResult,
 } from '@/types';
-
-const LazyEChartsPanel = lazy(() => import('@/components/charts/EChartsPanel'));
+import {
+  getSessionDataPhase,
+  getSessionUnavailableCopy,
+} from '@/utils/race/sessionDataAvailability';
 
 // ---- Local Types ----
 
@@ -82,33 +84,6 @@ function buildSectorTimeRows(bestLaps: FastF1QualifyingBestLap[]): SectorTimeRow
     gap: lap.lapTimeSeconds - bestTime,
     isDeleted: lap.isDeleted,
   }));
-}
-
-function buildPaceChartOption(
-  bestLaps: FastF1QualifyingBestLap[],
-  t: (key: string) => string,
-): Record<string, unknown> | null {
-  const sorted = [...bestLaps]
-    .filter((lap) => Number.isFinite(lap.lapTimeSeconds))
-    .sort((a, b) => a.lapTimeSeconds - b.lapTimeSeconds);
-
-  if (!sorted.length) {
-    return null;
-  }
-
-  const rows: RankingChartRow[] = sorted.map((lap, index) => ({
-    label: lap.driver,
-    value: lap.lapTimeSeconds,
-    displayValue: formatSessionSeconds(lap.lapTimeSeconds),
-    color: DRIVER_COLORS[index % DRIVER_COLORS.length],
-  }));
-
-  return buildRankingBarOption(
-    t('lapPace'),
-    t('time'),
-    rows,
-    formatSessionSeconds,
-  );
 }
 
 function buildTeamMateRows(
@@ -271,17 +246,17 @@ function getTeamMateColumns(t: (key: string) => string): ColumnsType<TeamMateRow
 // ---- Main Component ----
 
 const RaceQualifying = () => {
+  const { session } = useAuthSession();
   const { t } = useTranslation();
   const {
     season,
-    round,
     fastF1QualifyingAnalytics,
     fastF1SprintQualifyingAnalytics,
     fastF1SprintShootoutAnalytics,
     qualifyingResults,
     sprintQualifyingResults,
     raceInfo,
-    primaryLoading,
+    qualifyingResultsLoading,
   } = useRaceData();
 
   // ---- Qualifying (Q) data ----
@@ -295,11 +270,6 @@ const RaceQualifying = () => {
   const qSectorRows = useMemo(
     () => buildSectorTimeRows(qBestLaps),
     [qBestLaps],
-  );
-
-  const qPaceOption = useMemo(
-    () => buildPaceChartOption(qBestLaps, t),
-    [qBestLaps, t],
   );
 
   const qTeamMateRows = useMemo(
@@ -353,11 +323,6 @@ const RaceQualifying = () => {
     [sqBestLaps],
   );
 
-  const sqPaceOption = useMemo(
-    () => buildPaceChartOption(sqBestLaps, t),
-    [sqBestLaps, t],
-  );
-
   const sqTeamMateRows = useMemo(
     () => buildTeamMateRows(activeSprintQualifyingAnalytics?.qualifyingAnalysis?.teamMateComparisons),
     [activeSprintQualifyingAnalytics],
@@ -384,11 +349,20 @@ const RaceQualifying = () => {
   // ---- Render helpers ----
 
   const renderQualifyingSection = (
+    officialResults: QualifyingResult[],
+    officialTitle: string,
+    officialAriaLabel: string,
     sectorRows: SectorTimeRow[],
-    paceOption: Record<string, unknown> | null,
     teamMateRows: TeamMateRow[],
   ) => (
     <div className="fastf1-analysis-stack">
+      <OfficialClassificationTable
+        ariaLabel={officialAriaLabel}
+        title={officialTitle}
+        variant="qualifying"
+        results={officialResults}
+      />
+
       {/* Sector Times Comparison */}
       {sectorRows.length > 0 ? (
         <Card
@@ -406,29 +380,6 @@ const RaceQualifying = () => {
             size="small"
             scroll={{ x: 'max-content' }}
           />
-        </Card>
-      ) : null}
-
-      {/* Qualifying Pace Ranking */}
-      {paceOption ? (
-        <Card
-          className="fastf1-chart-card"
-          title={
-            <div className="fastf1-chart-header">
-              <div>
-                <h3 className="fastf1-chart-title">{t('lapPace')}</h3>
-              </div>
-            </div>
-          }
-        >
-          <Suspense fallback={<div className="race-weekend-empty">{t('loading')}</div>}>
-            <LazyEChartsPanel
-              chartKey={`qualifying-pace-${season}-${round}`}
-              height={420}
-              option={paceOption}
-              ariaLabel="车手排位赛最快圈成绩与差距排名图。"
-            />
-          </Suspense>
         </Card>
       ) : null}
 
@@ -452,17 +403,18 @@ const RaceQualifying = () => {
 
   // ---- Early return (no data) ----
 
-  if (!primaryLoading && !qualifyingResults.length && !fastF1QualifyingAnalytics?.qualifyingAnalysis) {
+  if (!qualifyingResultsLoading && !qualifyingResults.length && !fastF1QualifyingAnalytics?.qualifyingAnalysis) {
+    const unavailableCopy = getSessionUnavailableCopy({
+      label: '排位赛',
+      phase: getSessionDataPhase(raceInfo?.Qualifying),
+    });
     return (
       <div className="fastf1-analytics-section">
         <RacePageIntro
-          index="02"
-          eyebrow="QUALIFYING DECONSTRUCTED / 排位解构"
-          title="速度边界仍在等待被写下"
-          description="排位数据发布后，这里会拆解晋级路径、赛段优势、单圈节奏和队友之间最细微的差距。"
+          title="排位解构"
         />
         <Card className="race-empty-command-card">
-          <p>{t('noFastF1Analysis')}</p>
+          <p>{unavailableCopy.description}</p>
         </Card>
       </div>
     );
@@ -473,19 +425,10 @@ const RaceQualifying = () => {
   return (
     <div className="fastf1-analytics-section">
       <RacePageIntro
-        index="02"
-        eyebrow="QUALIFYING DECONSTRUCTED / 排位解构"
-        title="一圈之内，速度在哪里被赢得"
-        description="从最终名次向内拆解到 Q1–Q3、三个赛段与队友差距，让杆位不再只是结果，而是一条可以验证的速度证据链。"
-        aside={(
-          <div className="race-page-pulse">
-            <span><strong>{qSectorRows.length}</strong> 有效圈</span>
-            <span><strong>{qTeamMateRows.length}</strong> 组队友</span>
-            <span><strong>{hasSprintQualifying ? 2 : 1}</strong> 排位场次</span>
-          </div>
-        )}
+        title="排位解构"
       />
 
+      {!session ? <MemberAccess feature="圈速与策略分析">{null}</MemberAccess> : null}
       <Tabs
         className="race-analysis-tabs"
         items={[
@@ -493,8 +436,10 @@ const RaceQualifying = () => {
             key: 'qualifying',
             label: t('qualifying'),
             children: renderQualifyingSection(
+              qualifyingResults,
+              '官方排位成绩',
+              'Official qualifying classification',
               qSectorRows,
-              qPaceOption,
               qTeamMateRows,
             ),
           },
@@ -504,8 +449,10 @@ const RaceQualifying = () => {
                   key: 'sprintQualifying',
                   label: t('sprintQualifying'),
                   children: renderQualifyingSection(
+                    sprintQualifyingTableData,
+                    '官方冲刺排位成绩',
+                    'Official sprint qualifying classification',
                     sqSectorRows,
-                    sqPaceOption,
                     sqTeamMateRows,
                   ),
                 },

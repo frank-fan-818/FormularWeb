@@ -1,7 +1,17 @@
-import 'dotenv/config';
+import { config } from 'dotenv';
 import { createClient } from '@supabase/supabase-js';
-import { readdir, readFile, stat } from 'node:fs/promises';
+import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { databaseDiagnostic, importIndependently } from './fastf1-session-import.ts';
+import {
+  hasCompleteSplitTelemetry,
+  isCompleteFastF1Payload,
+} from './fastf1-payload-completeness.ts';
+
+// Match private Storage tooling: local server secrets and shared URL config can
+// live in separate files. CI-provided environment variables retain precedence.
+config({ path: '.env.local', quiet: true });
+config({ path: '.env', quiet: true });
 
 type FastF1SessionCode = 'R' | 'Q' | 'SQ' | 'SS' | 'S' | 'FP1' | 'FP2' | 'FP3';
 
@@ -13,6 +23,7 @@ interface ParsedArgs {
   sessions: FastF1SessionCode[];
   inputRoot: string;
   dryRun: boolean;
+  completeOnly: boolean;
   help: boolean;
 }
 
@@ -64,7 +75,8 @@ Usage:
   npm run fastf1:import-sessions -- --season 2025 --round 19
   npm run fastf1:import-sessions -- --from 2021 --to 2025 --session S
   npm run fastf1:import-sessions -- --season 2025 --round 19 --session Q --session SQ
-  npm run fastf1:import-sessions -- --input public/fastf1 --dry-run
+  npm run fastf1:import-sessions -- --input data/private-fastf1 --dry-run
+  npm run fastf1:import-sessions -- --season 2025 --complete-only
 
 Description:
   Imports FastF1 exported JSON payloads into public.fastf1_session_analytics.
@@ -97,8 +109,9 @@ function parseNumberFlag(flag: string, value: string | undefined) {
 function parseArgs(args: string[]): ParsedArgs {
   const parsed: ParsedArgs = {
     sessions: [],
-    inputRoot: 'public/fastf1',
+    inputRoot: 'data/private-fastf1',
     dryRun: false,
+    completeOnly: false,
     help: false,
   };
 
@@ -154,9 +167,17 @@ function parseArgs(args: string[]): ParsedArgs {
       continue;
     }
 
+    if (arg === '--complete-only') {
+      parsed.completeOnly = true;
+      continue;
+    }
+
     if (arg === '--help' || arg === '-h') {
       parsed.help = true;
+      continue;
     }
+    // Reject dropped npm flags and misspellings before defaulting to all seasons.
+    throw new Error('Unrecognized import argument. Use --help for supported flags.');
   }
 
   parsed.sessions = parsed.sessions.length ? [...new Set(parsed.sessions)] : DEFAULT_SESSIONS;
@@ -305,6 +326,22 @@ async function loadRows(files: string[], args: ParsedArgs) {
   for (const filePath of files) {
     const raw = await readFile(filePath, 'utf-8');
     const payload = JSON.parse(raw) as FastF1Payload;
+    const relativeParts = path.relative(path.resolve(args.inputRoot), filePath).split(path.sep);
+    const expected = {
+      season: relativeParts.at(-3) || '',
+      round: relativeParts.at(-2) || '',
+      session: path.basename(filePath, '.json').toUpperCase(),
+    };
+    const session = expected.session;
+    const splitTelemetryPath = path.join(path.dirname(filePath), `${session.toUpperCase()}-telemetry.json`);
+    let hasSplitTelemetry = false;
+    if (session.toUpperCase() === 'R' && await pathExists(splitTelemetryPath)) {
+      const splitPayload = JSON.parse(await readFile(splitTelemetryPath, 'utf-8')) as FastF1Payload;
+      hasSplitTelemetry = hasCompleteSplitTelemetry(splitPayload, expected);
+    }
+    if (args.completeOnly && !isCompleteFastF1Payload(payload, expected, hasSplitTelemetry)) {
+      continue;
+    }
     rows.push(normalizePayload(payload, filePath, args));
   }
 
@@ -315,6 +352,13 @@ async function loadRows(files: string[], args: ParsedArgs) {
   );
 }
 
+let reportPath: string | undefined;
+async function writeReport(result: object) {
+  if (!reportPath) return;
+  await mkdir(path.dirname(reportPath), { recursive: true });
+  await writeFile(reportPath, JSON.stringify({ generatedAt: new Date().toISOString(), ...result }, null, 2));
+}
+
 async function main() {
   const args = parseArgs(process.argv.slice(2));
 
@@ -323,13 +367,22 @@ async function main() {
     return;
   }
 
+  if (args.season && !args.dryRun) {
+    reportPath = path.join(path.resolve(args.inputRoot), String(args.season), 'database-report.json');
+  }
   const files = await findPayloadFiles(args);
   if (!files.length) {
+    await writeReport({ imported: 0, failed: [], recovered: [] });
     console.log('No FastF1 session JSON files found to import.');
     return;
   }
 
   const rows = await loadRows(files, args);
+  if (!rows.length) {
+    await writeReport({ imported: 0, failed: [], recovered: [] });
+    console.log('No complete FastF1 session JSON files found to import.');
+    return;
+  }
   console.log(`Prepared ${rows.length} FastF1 session analytics row(s):`);
   rows.forEach((row) => {
     console.log(`- ${row.season} round ${row.round} ${row.session}: ${consoleText(row.event_name) || 'Unknown event'}`);
@@ -341,18 +394,24 @@ async function main() {
   }
 
   const supabase = createSupabaseAdminClient();
-  const { error } = await supabase
-    .from('fastf1_session_analytics')
-    .upsert(rows, { onConflict: 'season,round,session' });
-
-  if (error) {
-    throw error;
+  const result = await importIndependently(rows, async (row, timeoutMs) => {
+    const { error, status } = await supabase.from('fastf1_session_analytics')
+      .upsert(row, { onConflict: 'season,round,session' })
+      .abortSignal(AbortSignal.timeout(timeoutMs));
+    if (error) throw { code: error.code, status };
+  });
+  await writeReport(result);
+  console.log(`Imported ${result.imported} FastF1 session analytics row(s).`);
+  if (result.recovered.length) console.info(JSON.stringify({ recoveredSessions: result.recovered }));
+  if (result.failed.length) {
+    console.error(JSON.stringify({ failedSessions: result.failed }));
+    process.exitCode = 1;
   }
-
-  console.log(`Imported ${rows.length} FastF1 session analytics row(s).`);
 }
 
-main().catch((error: unknown) => {
+main().catch(async (error: unknown) => {
+  const diagnostic = databaseDiagnostic(error);
+  await writeReport({ imported: 0, failed: [], recovered: [], fatal: diagnostic });
   if (
     typeof error === 'object'
     && error
@@ -366,6 +425,6 @@ main().catch((error: unknown) => {
     return;
   }
 
-  console.error(error instanceof Error ? error.message : error);
+  console.error(JSON.stringify({ databaseImportFailed: diagnostic }));
   process.exitCode = 1;
 });

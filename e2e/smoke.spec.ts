@@ -1,4 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
+import { enterAsMember } from './auth-fixtures';
+
+test.beforeEach(async ({ page }) => { await enterAsMember(page); });
 
 const routes = [
   '/',
@@ -8,6 +11,9 @@ const routes = [
   '/constructors/red_bull',
   '/circuits/monaco',
   '/login',
+  '/register',
+  '/forgot-password',
+  '/reset-password',
   '/privacy',
   '/settings',
   '/route-that-does-not-exist',
@@ -16,6 +22,9 @@ const compactViewportRoutes = new Set([
   '/',
   '/races/1',
   '/login',
+  '/register',
+  '/forgot-password',
+  '/reset-password',
   '/privacy',
   '/settings',
   '/route-that-does-not-exist',
@@ -160,7 +169,7 @@ for (const route of routes) {
       expect(horizontalOverflow, `horizontal overflow on ${route}`).toBeLessThanOrEqual(1);
     }
 
-    if (['/', '/login', '/route-that-does-not-exist'].includes(route)) {
+    if (['/', '/login', '/register', '/forgot-password', '/reset-password', '/route-that-does-not-exist'].includes(route)) {
       await page.screenshot({
         path: testInfo.outputPath(`${route === '/' ? 'home' : route.slice(1)}.png`),
         fullPage: true,
@@ -171,6 +180,42 @@ for (const route of routes) {
     expect(browserErrors, `console/page errors on ${route}`).toEqual([]);
   });
 }
+
+test('motion system keeps primary content immediate and honors reduced motion', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chromium', 'Motion preference behavior is viewport-independent.');
+
+  await page.route('**/f1-api/**', async (requestRoute) => {
+    await requestRoute.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({
+        MRData: {
+          total: '0',
+          RaceTable: { Races: [] },
+          SeasonTable: { Seasons: [] },
+          StandingsTable: { StandingsLists: [] },
+        },
+      }),
+    });
+  });
+  await page.route('**/rest/v1/**', async (requestRoute) => {
+    await requestRoute.fulfill({
+      contentType: 'application/json',
+      headers: { 'Access-Control-Allow-Origin': '*' },
+      body: '[]',
+    });
+  });
+
+  await page.goto('/');
+  const routeShell = page.locator('.motion-route-shell');
+  await expect(routeShell).toBeVisible();
+  await expect(routeShell).toHaveCSS('animation-name', 'motion-route-enter');
+  await expect(routeShell).toHaveCSS('opacity', '1');
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.reload();
+  await expect(page.locator('.motion-route-shell')).toHaveCSS('animation-name', 'none');
+  await expect(page.locator('.motion-route-shell')).toHaveCSS('transform', 'none');
+});
 
 test('global search navigates to every supported entity type', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop-chromium', 'The interaction is viewport-independent.');
@@ -258,11 +303,12 @@ test('global search navigates to every supported entity type', async ({ page }, 
     await page.goto('/');
     const searchLabel = '搜索车手、车队、赛道或赛事';
     const trigger = page.getByRole('button', { name: searchLabel });
+    const input = page.getByRole('combobox', { name: searchLabel });
+    await expect(trigger.or(input)).toBeVisible();
     if (await trigger.isVisible().catch(() => false)) {
       await trigger.click();
     }
 
-    const input = page.getByRole('combobox', { name: searchLabel });
     await input.fill(searchCase.query);
     await page.getByRole('option', { name: searchCase.name }).click();
     await expect(page).toHaveURL(new RegExp(`${searchCase.path.replace(/[?]/g, '\\?')}$`));
@@ -296,6 +342,8 @@ test('historical race navigation preserves and updates the season identity', asy
   try {
     await mockHistoricalRaceApi(freshPage);
     await freshPage.goto(copiedUrl);
+    await expect(freshPage).toHaveURL(/\/login$/);
+    await freshPage.getByRole('button', { name: '以游客身份浏览' }).click();
     await expect(freshPage.locator('.season-switcher .season-select-native').first()).toHaveValue('2025');
     await expect(freshPage.getByRole('heading', { name: /2025 Miami Grand Prix/ })).toBeVisible();
 
@@ -314,7 +362,9 @@ test('settings language changes stay synchronized with the header', async ({ pag
   await expect(headerLanguage).toHaveValue('zh-CN');
   await expect(headerLanguage).toHaveAccessibleName('语言');
 
-  await page.locator('.settings-card').first().locator('.ant-select').click();
+  await page.locator('.setting-row')
+    .filter({ has: page.getByText('语言', { exact: true }) })
+    .locator('.ant-select').click();
   const visibleEnglishOption = page
     .locator('.ant-select-dropdown:visible .ant-select-item-option-content')
     .filter({ hasText: /^English$/ });
@@ -335,7 +385,7 @@ test('service worker upgrades every long-lived tab before pruning the previous s
   page,
   context,
 }, testInfo) => {
-  test.skip(testInfo.project.name !== 'desktop-chromium', 'One lifecycle run covers all viewports.');
+  test.skip(testInfo.project.name !== 'service-worker-chromium', 'The dedicated project preserves real service worker behavior.');
 
   const firstBuildId = 'f1-shell-aaaaaaaaaaaa';
   const secondBuildId = 'f1-shell-bbbbbbbbbbbb';

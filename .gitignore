@@ -39,6 +39,8 @@ lerna-debug.log*
 .cache/
 .f1_cache
 f1_cache/
+__pycache__/
+*.py[cod]
 *.cache
 data/fia-upgrades/raw/
 
@@ -46,9 +48,18 @@ data/fia-upgrades/raw/
 coverage
 .lighthouseci/
 artifacts/
+supabase/.temp/
 
 # Misc
 *.log
+
+# Retired local references (backups live under ignored artifacts/).
+/f1db.zip
+/import-f1db.ts
+/IMAGES_GUIDE.md
+/第6周.txt
+/第7周.txt
+/第8周.txt
 
 # Trae project rules and skills are shared; other Trae IDE state stays local.
 .trae/*
@@ -59,3 +70,14 @@ artifacts/
 
 # External assistant skill bundles are reference-only; extract project rules into .trae/skills instead.
 .claude/
+
+# Analysis exports must never ship in the public site or repository.
+data/private-fastf1/
+public/fastf1/
+.vercel
+
+# Local FastF1 diagnosis contains private snapshots and disposable dependency/cache files.
+.tmp/diagnostics-34756273218/
+.tmp/fastf1-reliability-smoke/
+.tmp/fastf1-runner/
+.tmp/fastf1-release/

@@ -1,0 +1,183 @@
+.official-season-tabs .ant-tabs-nav,
+.standings-tab-list {
+  margin-bottom: var(--space-4);
+  padding: 5px;
+  border: 1px solid var(--border-secondary);
+  border-radius: var(--radius-md);
+  background: var(--bg-secondary);
+}
+
+.official-season-tabs .ant-tabs-nav::before { display: none; }
+.official-season-tabs .ant-tabs-tab,
+.standings-tab { padding: 10px 18px; border-radius: var(--radius-control); }
+.official-season-tabs .ant-tabs-tab-active,
+.standings-tab[aria-pressed="true"] { background: var(--surface-dark); }
+.official-season-tabs .ant-tabs-tab-active .ant-tabs-tab-btn { color: #fff !important; }
+.official-season-tabs .ant-tabs-ink-bar { display: none; }
+
+.standings-tab {
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.standings-tab:hover { color: var(--f1-red-text); }
+.standings-tab[aria-pressed="true"] { color: var(--surface-dark-text); }
+
+.official-season-table {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.official-season-head {
+  display: grid;
+  grid-template-columns: var(--standings-columns, 84px minmax(220px, 1.4fr) minmax(180px, 1fr) 150px);
+  gap: var(--space-4);
+  padding: 0 var(--space-5) var(--space-2);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-weight: var(--font-bold);
+  letter-spacing: 0;
+  text-transform: uppercase;
+}
+
+.official-season-row {
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-secondary);
+  border-left: 6px solid var(--f1-red);
+  background: var(--bg-card);
+  box-shadow: none;
+  overflow: hidden;
+  animation: slideUp 0.45s ease both;
+}
+
+.official-season-row--grid,
+.official-season-row .ant-card-body {
+  display: grid;
+  grid-template-columns: var(--standings-columns, 84px minmax(220px, 1.4fr) minmax(180px, 1fr) 150px);
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-5);
+}
+
+.official-season-row:not(.official-season-row--grid):hover {
+  transform: translateX(4px);
+  border-color: var(--border-primary);
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.08);
+}
+
+.official-rank {
+  font-size: var(--text-2xl);
+  font-weight: var(--font-bold);
+  color: var(--text-primary);
+}
+
+.official-identity {
+  min-width: 0;
+}
+
+.official-name-button,
+.official-team-link {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--text-primary);
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.official-name-button {
+  font-size: var(--text-lg);
+  font-weight: var(--font-bold);
+}
+
+.official-name-button:hover,
+.official-team-link:hover {
+  color: var(--f1-red);
+}
+
+.official-team-link,
+.official-team-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  font-weight: var(--font-semibold);
+}
+
+.official-team-swatch {
+  width: 12px;
+  height: 32px;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+
+.official-subline,
+.official-nationality,
+.official-points-label {
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-weight: var(--font-medium);
+  margin-top: var(--space-1);
+}
+
+.official-points-cell {
+  text-align: right;
+}
+
+.official-points-value {
+  font-size: var(--text-2xl);
+  font-weight: var(--font-bold);
+  line-height: 1;
+}
+
+@media (max-width: 768px) {
+  .official-season-head {
+    display: none;
+  }
+
+  .official-season-table {
+    gap: var(--space-2);
+  }
+
+  .official-season-row--grid,
+  .official-season-row .ant-card-body {
+    grid-template-columns: 48px minmax(0, 1fr) auto;
+    gap: var(--space-2);
+    padding: var(--space-3);
+  }
+
+  .official-season-row .official-team-link,
+  .official-season-row .official-nationality {
+    display: none;
+  }
+
+  .official-rank {
+    font-size: var(--text-lg);
+  }
+
+  .official-name-button {
+    font-size: var(--text-sm);
+  }
+
+  .official-points-cell {
+    min-width: 70px;
+  }
+
+  .official-points-value {
+    font-size: var(--text-lg);
+  }
+}
+
+.official-season-row:focus-visible,
+.official-name-button:focus-visible,
+.official-team-link:focus-visible,
+.standings-tab:focus-visible {
+  outline: 3px solid var(--f1-red-glow);
+  outline-offset: 3px;
+}

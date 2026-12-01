@@ -1,25 +1,29 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { fetchPaginatedRaceTable } from '../src/api/jolpicaRacePagination.ts';
 import { buildPredictionSeasonSnapshot, type PredictionSeasonApiData } from '../src/utils/currentSeasonPredictionData.ts';
+import { fetchPredictionJolpica, jolpicaRetryAfterMs } from './prediction-jolpica.ts';
 
 const JOLPICA_BASE_URL = 'https://api.jolpi.ca/ergast/f1';
 const REQUEST_TIMEOUT_MS = 15_000;
 const MAX_ATTEMPTS = 3;
 
-interface ParsedArgs { season: number; output: string; check: boolean; }
-interface JolpicaResponse { MRData?: { RaceTable?: { Races?: unknown[] } } }
+interface ParsedArgs { season: number; fromSeason: number; output: string; check: boolean; }
 
 function parseArgs(args: string[]): ParsedArgs {
   let season = new Date().getUTCFullYear();
   let output = '';
   let check = false;
+  let fromSeason: number | undefined;
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index];
     if (arg === '--check') { check = true; continue; }
-    if (arg === '--season' || arg === '--output') {
+    if (arg === '--season' || arg === '--season-from' || arg === '--output') {
       const value = args[index + 1];
       if (!value) throw new Error(`${arg} requires a value.`);
-      if (arg === '--season') {
+      if (arg === '--season-from') {
+        fromSeason = Number(value);
+      } else if (arg === '--season') {
         season = Number(value);
         if (!Number.isInteger(season) || season < 1950) throw new Error('--season must be a valid F1 season.');
       } else {
@@ -30,7 +34,9 @@ function parseArgs(args: string[]): ParsedArgs {
     }
     throw new Error(`Unknown argument: ${arg}`);
   }
-  return { season, output: output || path.join('data', 'prediction', 'seasons', `${season}.json`), check };
+  if (!Number.isInteger(fromSeason ?? season) || (fromSeason ?? season) < 1950 || (fromSeason ?? season) > season) throw new Error('Invalid --season-from.');
+  if (output && fromSeason !== undefined && fromSeason !== season) throw new Error('--output only supports a single season.');
+  return { season, fromSeason: fromSeason ?? season, output, check };
 }
 
 function log(event: string, details: Record<string, unknown> = {}) {
@@ -38,15 +44,18 @@ function log(event: string, details: Record<string, unknown> = {}) {
 }
 
 async function fetchRaceTable(endpoint: string, optional = false): Promise<unknown[]> {
-  const url = `${JOLPICA_BASE_URL}${endpoint}`;
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
     try {
-      const response = await fetch(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
-      if (optional && response.status === 404) return [];
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const payload = await response.json() as JolpicaResponse;
-      return payload.MRData?.RaceTable?.Races || [];
+      return await fetchPaginatedRaceTable(endpoint, async (pageEndpoint) => {
+        const response = await fetchPredictionJolpica(`${JOLPICA_BASE_URL}${pageEndpoint}`, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+        if (!response.ok) {
+          throw Object.assign(new Error(`HTTP ${response.status}`), { status: response.status,
+            retryAfterMs: jolpicaRetryAfterMs(response) });
+        }
+        return response.json();
+      });
     } catch (error) {
+      if (optional && error instanceof Error && 'status' in error && error.status === 404) return [];
       if (attempt === MAX_ATTEMPTS) {
         if (optional) {
           log('optional-source-unavailable', { endpoint, reason: error instanceof Error ? error.message : String(error) });
@@ -54,7 +63,8 @@ async function fetchRaceTable(endpoint: string, optional = false): Promise<unkno
         }
         throw new Error(`Jolpica request failed after ${MAX_ATTEMPTS} attempts: ${endpoint}`, { cause: error });
       }
-      const delayMs = 500 * (2 ** (attempt - 1));
+      const retryAfterMs = error instanceof Error && 'retryAfterMs' in error ? Number(error.retryAfterMs) : 0;
+      const delayMs = Math.max(500 * (2 ** (attempt - 1)), retryAfterMs);
       log('retry', { endpoint, attempt, delayMs });
       await new Promise((resolve) => setTimeout(resolve, delayMs));
     }
@@ -75,6 +85,12 @@ async function loadSeasonApiData(season: number): Promise<PredictionSeasonApiDat
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
+  for (let season = args.fromSeason; season <= args.season; season += 1) {
+    await syncSeason({ ...args, season, output: args.output || path.join('data', 'prediction', 'seasons', `${season}.json`) });
+  }
+}
+
+async function syncSeason(args: ParsedArgs) {
   log('start', { season: args.season, output: args.output, check: args.check });
   const snapshot = buildPredictionSeasonSnapshot(args.season, await loadSeasonApiData(args.season));
   const content = `${JSON.stringify(snapshot, null, 2)}\n`;

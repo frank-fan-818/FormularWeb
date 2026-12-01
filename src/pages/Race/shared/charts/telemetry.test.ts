@@ -1,22 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { readdirSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import * as echarts from 'echarts/core';
+import { LinesChart, ScatterChart } from 'echarts/charts';
+import { GridComponent, TooltipComponent } from 'echarts/components';
+import { SVGRenderer } from 'echarts/renderers';
 import type { FastF1RaceAnalytics, FastF1TelemetryDriver } from '@/types';
 import {
   buildTelemetryControlOption,
   buildTelemetryHeatmapOption,
   buildTelemetrySpeedOption,
 } from './telemetry';
-
-function findTelemetryAssets(root: string): string[] {
-  return readdirSync(root, { withFileTypes: true }).flatMap((entry) => {
-    const path = join(root, entry.name);
-    if (entry.isDirectory()) {
-      return findTelemetryAssets(path);
-    }
-    return entry.name === 'R-telemetry.json' ? [path] : [];
-  });
-}
 
 function makeDriver(driver: string, speeds: number[]): FastF1TelemetryDriver {
   const distanceM = speeds.map((_, index) => index * 100);
@@ -66,6 +58,29 @@ function makeAnalytics(drivers: FastF1TelemetryDriver[]): FastF1RaceAnalytics {
 }
 
 describe('telemetry heatmap option', () => {
+  it('places the full track inside the chart even without corner coordinates', () => {
+    echarts.use([LinesChart, ScatterChart, GridComponent, TooltipComponent, SVGRenderer]);
+    const driver = makeDriver('AAA', [100, 150, 200, 250]);
+    driver.positionSamples!.x = [-5000, -2000, 1000, 4000];
+    driver.positionSamples!.y = [2000, 5000, -3000, 1000];
+    const option = buildTelemetryHeatmapOption(makeAnalytics([driver]), [driver]);
+    const chart = echarts.init(null, undefined, { renderer: 'svg', ssr: true, width: 600, height: 360 });
+    try {
+      chart.setOption({ ...option, animation: false });
+      for (let i = 0; i < 4; i += 1) {
+        const pixel = chart.convertToPixel({ gridIndex: 0 }, [
+          driver.positionSamples!.x[i], driver.positionSamples!.y[i],
+        ]) as number[];
+        expect(pixel[0]).toBeGreaterThan(0);
+        expect(pixel[0]).toBeLessThan(600);
+        expect(pixel[1]).toBeGreaterThan(0);
+        expect(pixel[1]).toBeLessThan(360);
+      }
+    } finally {
+      chart.dispose();
+    }
+  });
+
   it('creates one lines series per driver instead of one series per segment', () => {
     const drivers = [
       makeDriver('AAA', [100, 150, 200, 250]),
@@ -132,30 +147,40 @@ describe('telemetry heatmap option', () => {
     expect(() => buildTelemetryHeatmapOption(analytics, [driver])).not.toThrow();
   });
 
-  it('builds every telemetry chart for every driver in all deployed optimized assets', () => {
-    const assetPaths = findTelemetryAssets(resolve('public/fastf1'));
-    let checkedDrivers = 0;
+  it('omits the track heatmap when FastF1 has no position channel', () => {
+    const driver = makeDriver('AAA', [100, 150, 200]);
+    driver.positionSamples = { x: [], y: [], z: [] };
 
-    expect(assetPaths.length).toBeGreaterThan(0);
-    assetPaths.forEach((assetPath) => {
-      const analytics = JSON.parse(readFileSync(assetPath, 'utf8')) as FastF1RaceAnalytics;
-      const drivers = analytics.telemetry?.drivers || [];
+    expect(buildTelemetryHeatmapOption(makeAnalytics([driver]), [driver])).toBeNull();
+  });
 
-      drivers.forEach((driver) => {
-        expect(() => buildTelemetrySpeedOption(analytics, [driver])).not.toThrow();
-        expect(() => buildTelemetryControlOption(
-          analytics,
-          [driver],
-          ['throttle', 'brake', 'gear', 'rpm'],
-        )).not.toThrow();
-        const option = buildTelemetryHeatmapOption(analytics, [driver]);
-        const series = option?.series as Array<{ type: string; data: unknown[] }>;
-        const heatSeries = series.find((item) => item.type === 'lines');
-
-        expect(heatSeries?.data.length).toBeGreaterThan(0);
-        checkedDrivers += 1;
-      });
+  it.each([2, 20, 1000])('builds all charts from optimized telemetry with %i car samples', (sampleCount) => {
+    // Synthetic snapshots keep clean checkouts independent of private race data.
+    const drivers = ['AAA', 'BBB'].map((code, driverIndex) => {
+      const driver = makeDriver(code, Array.from({ length: sampleCount }, (_, i) => 80 + (i + driverIndex * 20) % 250));
+      const positions = Math.max(2, Math.floor(sampleCount / 2));
+      driver.positionSamples = {
+        x: Array.from({ length: positions }, (_, i) => Math.cos(i / positions * Math.PI * 2) * 1000),
+        y: Array.from({ length: positions }, (_, i) => Math.sin(i / positions * Math.PI * 2) * 500),
+        z: Array.from({ length: positions }, () => null),
+      };
+      return driver;
     });
-    expect(checkedDrivers).toBeGreaterThan(0);
-  }, 30_000);
+    const analytics = makeAnalytics(drivers);
+    drivers.forEach((driver) => {
+      expect(() => buildTelemetrySpeedOption(analytics, [driver])).not.toThrow();
+      expect(() => buildTelemetryControlOption(
+        analytics,
+        [driver],
+        ['throttle', 'brake', 'gear', 'rpm'],
+      )).not.toThrow();
+      const option = buildTelemetryHeatmapOption(analytics, [driver]);
+      expect(option).not.toBeNull();
+      if (option) {
+        const series = option.series as Array<{ type: string; data: unknown[] }>;
+        const heatSeries = series.find((item) => item.type === 'lines');
+        expect(heatSeries?.data.length).toBeGreaterThan(0);
+      }
+    });
+  });
 });

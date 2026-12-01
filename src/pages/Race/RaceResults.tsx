@@ -1,5 +1,5 @@
-import { useMemo } from 'react';
-import { useTranslation } from 'react-i18next';
+import { lazy, Suspense, useMemo } from 'react';
+import { useTranslation } from '@/i18n';
 import { Button, Empty, Table, Tabs } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import type { QualifyingResult, RaceClassificationSessionKey, Result } from '@/types';
@@ -9,6 +9,8 @@ import { RacePageIntro } from '@/pages/Race/shared/components/RacePageIntro';
 import { SessionDriverCell } from '@/pages/Race/shared/components/SessionDriverCell';
 import { buildRaceOverviewInsights } from '@/utils/raceOverviewInsights';
 import { useRaceData } from './RaceContext';
+
+const RacePitStops = lazy(() => import('@/components/pitStops/RacePitStops'));
 
 interface TabItem {
   key: RaceClassificationSessionKey;
@@ -30,6 +32,8 @@ const SESSION_CODES: Record<RaceClassificationSessionKey, string> = {
 const RaceResults = () => {
   const { t } = useTranslation();
   const {
+    season,
+    round,
     raceResults,
     qualifyingResults,
     sprintResults,
@@ -39,7 +43,8 @@ const RaceResults = () => {
     fp3Results,
     raceInfo,
     availableDbSessions,
-    primaryLoading,
+    raceResultsLoading,
+    qualifyingResultsLoading,
     loadingSessionTabs,
     loadedSessionTabs,
     sessionLoadErrors,
@@ -70,7 +75,8 @@ const RaceResults = () => {
   );
 
   const getTableLoading = (tabKey: string, data: unknown[]): boolean => {
-    if (primaryLoading) return true;
+    if (tabKey === 'race') return raceResultsLoading && data.length === 0;
+    if (tabKey === 'qualifying') return qualifyingResultsLoading && data.length === 0;
     return DEFERRED_TAB_KEYS.includes(tabKey) && loadingSessionTabs.includes(tabKey) && data.length === 0;
   };
 
@@ -285,22 +291,10 @@ const RaceResults = () => {
   return (
     <div className="race-results-page">
       <RacePageIntro
-        index="01"
-        eyebrow="WEEKEND OVERVIEW / 赛事概览"
-        title={raceResults.length ? '看懂方格旗之后的全部故事' : '从周末第一圈开始追踪局势'}
-        description={raceResults.length
-          ? '先读懂领奖台、位置变化与关键异常，再进入每一个场次的完整分类。'
-          : '已发布的练习、排位与冲刺成绩会在这里持续汇总，正赛结束后自动生成赛后速览。'}
-        aside={(
-          <div className="race-page-pulse">
-            <span><strong>{tabItems.length}</strong> 场次</span>
-            <span><strong>{raceResults.length || qualifyingResults.length}</strong> 车手</span>
-            <span><strong>{insights.interruptionCount}</strong> 中断阶段</span>
-          </div>
-        )}
+        title="赛事概览"
       />
 
-      <RaceOverviewPanel insights={insights} />
+      <RaceOverviewPanel insights={insights} loading={raceResultsLoading} />
 
       <section className="race-classification-shell" aria-labelledby="race-classification-title">
         <div className="race-classification-heading">
@@ -308,7 +302,6 @@ const RaceResults = () => {
             <span>OFFICIAL CLASSIFICATION</span>
             <h2 id="race-classification-title">完整场次成绩</h2>
           </div>
-          <p>切换场次查看官方分类；车手代码可直接进入车手档案。</p>
         </div>
         <Tabs
           className="race-session-tabs"
@@ -339,6 +332,9 @@ const RaceResults = () => {
           }))}
         />
       </section>
+      <Suspense fallback={null}>
+        <RacePitStops key={`${season}:${round}`} season={season} round={round} pending={!raceResults.length && Boolean(raceInfo && Date.parse(`${raceInfo.date}T${raceInfo.time || '00:00:00Z'}`) > Date.now())} />
+      </Suspense>
     </div>
   );
 };

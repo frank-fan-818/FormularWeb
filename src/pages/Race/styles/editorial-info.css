@@ -1,5 +1,36 @@
 /* Weekend intelligence */
 
+.race-info-neighbor-nav {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(150px, 0.45fr) minmax(0, 1fr);
+  gap: 1px;
+  margin-bottom: var(--space-4);
+  overflow: hidden;
+  background: var(--border-secondary);
+  border: 1px solid var(--border-secondary);
+  border-radius: var(--radius-control);
+}
+
+.race-info-neighbor-nav button {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  min-height: 62px;
+  padding: 12px 16px;
+  color: var(--text-primary);
+  background: var(--bg-card);
+  border: 0;
+  cursor: pointer;
+  text-align: left;
+}
+
+.race-info-neighbor-nav button:last-child { text-align: right; }
+.race-info-neighbor-nav button.is-calendar { text-align: center; }
+.race-info-neighbor-nav button:disabled { opacity: 0.42; cursor: default; }
+.race-info-neighbor-nav button:not(:disabled):hover { background: var(--bg-tertiary); }
+.race-info-neighbor-nav span { color: var(--text-tertiary); font: 700 10px/1.2 var(--font-mono); letter-spacing: 0.06em; }
+.race-info-neighbor-nav strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 .race-info-overview {
   grid-template-columns: minmax(0, 1.45fr) minmax(280px, 0.55fr);
   gap: var(--space-5);
@@ -19,7 +50,7 @@
 .race-info-section-heading > span {
   font-family: var(--race-display);
   font-size: 26px;
-  letter-spacing: -0.015em;
+  letter-spacing: var(--tracking-normal);
 }
 
 .race-info-section-heading small {
@@ -47,6 +78,16 @@
 .weekend-session:hover {
   background: color-mix(in srgb, var(--f1-red-glow) 55%, var(--bg-card));
   transform: translateX(2px);
+}
+
+.weekend-session.is-completed { opacity: 0.66; }
+.weekend-session.is-next { box-shadow: inset 3px 0 0 var(--f1-red); }
+.weekend-session.is-live { background: color-mix(in srgb, var(--f1-red-glow) 62%, var(--bg-card)); }
+
+@media (max-width: 640px) {
+  .race-info-neighbor-nav { grid-template-columns: 1fr 92px 1fr; }
+  .race-info-neighbor-nav button { min-height: 56px; padding: 10px; }
+  .race-info-neighbor-nav strong { font-size: 12px; }
 }
 
 .race-weekend-metric {
@@ -77,3 +118,70 @@
 .upgrade-summary-card .viewport-table-anchor {
   overflow-x: auto;
 }
+
+.race-prediction-card { border-top: 4px solid var(--f1-red); }
+.race-prediction-card .ant-card-body { padding: 0; }
+
+.race-prediction-state {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  padding: var(--space-5);
+}
+
+.race-prediction-state span { color: var(--text-secondary); }
+
+.race-prediction-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  color: var(--text-tertiary);
+  border-bottom: 1px solid var(--border-secondary);
+  font: 500 var(--text-sm)/1.5 var(--font-family);
+}
+
+.race-prediction-meta .is-stale { color: color-mix(in srgb, var(--accent-orange) 75%, var(--text-primary)); }
+.race-prediction-meta .ant-btn { margin-left: auto; padding-inline: 0; color: var(--f1-red-text); }
+
+.race-prediction-ranking {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.race-prediction-ranking > li {
+  min-width: 0;
+  border-right: 1px solid var(--border-secondary);
+}
+
+.race-prediction-candidate {
+  display: grid;
+  grid-template-columns: auto 4px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  width: 100%;
+  min-height: 108px;
+  padding: var(--space-5);
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.race-prediction-candidate:hover { background: var(--bg-tertiary); }
+.race-prediction-candidate:focus-visible { outline: 2px solid var(--f1-red); outline-offset: -2px; }
+
+.race-prediction-ranking > li:last-child { border-right: 0; }
+.race-prediction-ranking > li.is-favourite { background: color-mix(in srgb, var(--f1-red-glow) 45%, var(--bg-card)); }
+.race-prediction-candidate > i { align-self: stretch; min-height: 42px; border-radius: var(--radius-full); }
+.race-prediction-identity { display: grid; min-width: 0; gap: var(--space-1); }
+.race-prediction-ranking strong { font-size: var(--text-lg); line-height: 1.5; overflow-wrap: anywhere; }
+.race-prediction-ranking small { color: var(--text-secondary); text-transform: capitalize; }
+.race-prediction-ranking b { font: 700 30px/1.2 var(--font-family); font-variant-numeric: tabular-nums; }
+.race-prediction-rank { color: var(--text-secondary); font-size: var(--text-xs); }

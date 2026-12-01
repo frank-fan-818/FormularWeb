@@ -279,10 +279,12 @@
 
 .weekend-session-time {
   color: var(--text-primary);
-  font-family: var(--font-mono);
+  font-family: var(--font-family);
+  font-variant-numeric: lining-nums tabular-nums;
+  letter-spacing: var(--tracking-normal);
   font-size: 17px;
   font-weight: var(--font-bold);
-  line-height: 1;
+  line-height: var(--leading-normal);
   white-space: nowrap;
 }
 
@@ -450,21 +452,7 @@
 .race-subpage-tabs .ant-tabs-tab:focus-visible {
   outline: 2px solid var(--f1-red); outline-offset: -3px;
 }
-.race-route-skeleton { display: grid; gap: var(--space-3); min-height: 360px; }
-.race-route-skeleton span {
-  display: block; border-radius: var(--radius-panel); background: var(--bg-tertiary);
-}
-.race-route-skeleton span:first-child { height: 72px; }
-.race-route-skeleton span:nth-child(2) { height: 180px; }
-.race-route-skeleton span:last-child { height: 96px; }
 .viewport-table-anchor { min-height: 120px; }
-.viewport-table-skeleton {
-  min-height: 120px;
-  border-radius: var(--radius-control);
-  background: linear-gradient(90deg, var(--bg-tertiary), var(--bg-secondary), var(--bg-tertiary));
-  background-size: 200% 100%;
-  animation: skeleton-shimmer 1.4s ease-in-out infinite;
-}
 
 .race-preview-grid {
   align-items: start;

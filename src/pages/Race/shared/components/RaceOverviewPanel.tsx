@@ -1,6 +1,6 @@
 import { ArrowDownOutlined, ArrowUpOutlined, FieldTimeOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import type { CSSProperties, ReactNode } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { ConstructorLogo } from '@/utils/constructorLogos';
 import { DriverAvatar } from '@/utils/driverImages';
 import { getTeamColor } from '@/utils/teamColors';
@@ -8,6 +8,7 @@ import type { RaceOverviewInsights } from '@/utils/raceOverviewInsights';
 
 interface RaceOverviewPanelProps {
   insights: RaceOverviewInsights;
+  loading?: boolean;
 }
 
 function getDriverName(result: RaceOverviewInsights['winner']) {
@@ -15,16 +16,16 @@ function getDriverName(result: RaceOverviewInsights['winner']) {
   return `${result.Driver.givenName} ${result.Driver.familyName}`;
 }
 
-export function RaceOverviewPanel({ insights }: RaceOverviewPanelProps) {
+export function RaceOverviewPanel({ insights, loading = false }: RaceOverviewPanelProps) {
   const navigate = useNavigate();
   const podium = [insights.podium[1], insights.podium[0], insights.podium[2]].filter(Boolean);
 
   if (!insights.winner) {
     return (
-      <section className="race-overview-awaiting" aria-live="polite">
+      <section className="race-overview-awaiting" aria-live="polite" aria-busy={loading}>
         <span>RACE DEBRIEF</span>
-        <h2>比赛故事将在方格旗后呈现</h2>
-        <p>当前可先查看周末各场次的已发布成绩，正赛结束后这里会汇总领奖台、关键变化和比赛脉搏。</p>
+        <h2>{loading ? '正在获取正赛成绩' : '正赛结果尚未发布'}</h2>
+        <p>{loading ? '其他场次的已加载成绩仍可查看。' : '当前可查看已发布的练习、排位和冲刺赛成绩。'}</p>
       </section>
     );
   }
@@ -35,8 +36,8 @@ export function RaceOverviewPanel({ insights }: RaceOverviewPanelProps) {
       icon: <ArrowUpOutlined />,
       label: '最大跃升',
       value: `+${insights.biggestGain.places}`,
-      driver: insights.biggestGain.result.Driver.code,
-      detail: `${insights.biggestGain.result.grid} → ${insights.biggestGain.result.position}`,
+      drivers: [insights.biggestGain.result],
+      detail: `发车 P${insights.biggestGain.result.grid} → 赛后 P${insights.biggestGain.result.position}`,
       tone: 'positive',
     } : null,
     insights.fastestLap ? {
@@ -44,8 +45,8 @@ export function RaceOverviewPanel({ insights }: RaceOverviewPanelProps) {
       icon: <ThunderboltOutlined />,
       label: '最快圈',
       value: insights.fastestLap.time,
-      driver: insights.fastestLap.result.Driver.code,
-      detail: `L${insights.fastestLap.lap}`,
+      drivers: [insights.fastestLap.result],
+      detail: `第 ${insights.fastestLap.lap} 圈`,
       tone: 'fastest',
     } : null,
     insights.biggestLoss ? {
@@ -53,8 +54,8 @@ export function RaceOverviewPanel({ insights }: RaceOverviewPanelProps) {
       icon: <ArrowDownOutlined />,
       label: '最大回落',
       value: `-${insights.biggestLoss.places}`,
-      driver: insights.biggestLoss.result.Driver.code,
-      detail: `${insights.biggestLoss.result.grid} → ${insights.biggestLoss.result.position}`,
+      drivers: [insights.biggestLoss.result],
+      detail: `发车 P${insights.biggestLoss.result.grid} → 赛后 P${insights.biggestLoss.result.position}`,
       tone: 'negative',
     } : null,
     {
@@ -62,8 +63,8 @@ export function RaceOverviewPanel({ insights }: RaceOverviewPanelProps) {
       icon: <FieldTimeOutlined />,
       label: '未完赛车手',
       value: String(insights.retirements.length),
-      driver: insights.retirements.length ? insights.retirements.map((item) => item.Driver.code).slice(0, 3).join(' · ') : '全员完赛',
-      detail: insights.interruptionCount ? `${insights.interruptionCount} 段赛道状态` : '无中断记录',
+      drivers: insights.retirements,
+      detail: '',
       tone: 'neutral',
     },
   ].filter(Boolean) as Array<{
@@ -71,7 +72,7 @@ export function RaceOverviewPanel({ insights }: RaceOverviewPanelProps) {
     icon: ReactNode;
     label: string;
     value: string;
-    driver: string;
+    drivers: NonNullable<RaceOverviewInsights['winner']>[];
     detail: string;
     tone: string;
   }>;
@@ -81,7 +82,7 @@ export function RaceOverviewPanel({ insights }: RaceOverviewPanelProps) {
       <div className="race-debrief-heading">
         <div>
           <span>RACE DEBRIEF / 赛后速览</span>
-          <h2>方格旗后的第一答案</h2>
+          <h2>比赛摘要</h2>
         </div>
         <p>
           {getDriverName(insights.winner)} 赢得比赛
@@ -116,22 +117,44 @@ export function RaceOverviewPanel({ insights }: RaceOverviewPanelProps) {
                 <ConstructorLogo constructorId={result.Constructor.constructorId} size={20} />
                 {result.Constructor.name}
               </span>
-              <em>{result.Time?.time || result.status}</em>
             </button>
           );
         })}
       </div>
 
       <div className="race-story-grid">
-        {storyItems.map((item) => (
-          <article key={item.key} className={`race-story-card tone-${item.tone}`}>
-            <span className="race-story-icon">{item.icon}</span>
+        {storyItems.map((item) => {
+          const heading = <>
             <span className="race-story-label">{item.label}</span>
             <strong>{item.value}</strong>
-            <span className="race-story-driver">{item.driver}</span>
-            <small>{item.detail}</small>
-          </article>
-        ))}
+          </>;
+          const drivers = <div className="race-story-drivers">
+              {item.drivers.map((result) => (
+                <Link
+                  key={result.Driver.driverId}
+                  className="race-story-driver"
+                  to={`/drivers/${result.Driver.driverId}`}
+                >
+                  {getDriverName(result)}
+                </Link>
+              ))}
+              {item.key === 'retirements' && !item.drivers.length && (
+                <span className="race-story-empty">全员完赛</span>
+              )}
+          </div>;
+          return (
+            <article key={item.key} className={`race-story-card tone-${item.tone}`}>
+              <span className="race-story-icon">{item.icon}</span>
+              {item.key === 'retirements' && item.drivers.length ? (
+                <details className="race-story-retirements">
+                  <summary>{heading}</summary>
+                  {drivers}
+                </details>
+              ) : <>{heading}{drivers}</>}
+              {item.detail && <small>{item.detail}</small>}
+            </article>
+          );
+        })}
       </div>
     </section>
   );

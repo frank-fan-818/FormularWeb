@@ -1,20 +1,16 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Button, Card, Empty, Spin, Tag } from 'antd';
-import {
-  ArrowLeftOutlined,
-  CalendarOutlined,
-  FlagOutlined,
-  TeamOutlined,
-  TrophyOutlined,
-} from '@ant-design/icons';
-import { Helmet } from 'react-helmet-async';
+import { Button, Card, Empty, Tag } from 'antd';
+import { ArrowLeftOutlined } from '@ant-design/icons';
+import DocumentHead from '@/components/DocumentHead';
 import { seasonApi } from '@/api/ergast';
 import { historyProfilesApi } from '@/api/historyProfiles';
 import type { BestFinishSummary, ConstructorHistoryProfile } from '@/types';
 import { canCountChampionshipSeason, getCountableChampionshipSeasons } from '@/utils/championship';
 import { isSeasonComplete } from '@/utils/seasonCompletion';
 import { getTeamColor } from '@/utils/teamColors';
+import { TimingBeacon } from '@/components/loading/TimingBeacon';
+import { ConstructorProfileHero } from '@/components/constructors/ConstructorProfileHero';
 import './HistoryDetail.css';
 
 function formatPoints(points: number): string {
@@ -121,10 +117,7 @@ const ConstructorHistoryDetail = () => {
   if (!loading && !constructor) {
     return (
       <div className="history-detail-container">
-        <Helmet>
-          <title>&#x8f66;&#x961f;&#x5386;&#x53f2; &#8212; F1 Dashboard</title>
-          <meta name="description" content="F1&#x8f66;&#x961f;&#x5386;&#x53f2;&#x6863;&#x6848;, &#x5386;&#x5e74;&#x6210;&#x7ee9;&#x548c;&#x8d5b;&#x5b63;&#x56de;&#x987e;" />
-        </Helmet>
+        <DocumentHead title="车队历史 — F1 Dashboard" description="F1车队历史档案，历年成绩和赛季回顾" />
         <Button icon={<ArrowLeftOutlined />} onClick={() => navigate(-1)} className="history-back-button">
           Back
         </Button>
@@ -137,54 +130,24 @@ const ConstructorHistoryDetail = () => {
 
   return (
     <div className="history-detail-container" style={accentStyle}>
-      <Helmet>
-        <title>{constructor?.name ? `${constructor.name} &#x5386;&#x53f2;&#x6863;&#x6848; &#8212; F1 Dashboard` : '&#x8f66;&#x961f;&#x5386;&#x53f2; &#8212; F1 Dashboard'}</title>
-        <meta name="description" content={`${constructor?.name || ''} F1&#x8f66;&#x961f;&#x5386;&#x53f2;&#x6863;&#x6848;, &#x5386;&#x5e74;&#x6210;&#x7ee9;&#x548c;&#x8d5b;&#x5b63;&#x56de;&#x987e;`} />
-      </Helmet>
+      <DocumentHead
+        title={constructor?.name ? `${constructor.name} 历史档案 — F1 Dashboard` : '车队历史 — F1 Dashboard'}
+        description={`${constructor?.name || ''} F1车队历史档案，历年成绩和赛季回顾`}
+      />
       <Button icon={<ArrowLeftOutlined />} onClick={() => navigate(-1)} className="history-back-button">
         Back
       </Button>
 
       {loading ? (
         <Card className="history-loading-card">
-          <Spin size="large" />
+          <TimingBeacon label="Loading constructor archive" detail="Seasons · results · championship record" />
         </Card>
       ) : (
         <>
-          <Card className="history-hero-card">
-            <div className="history-hero">
-              <span className="history-eyebrow">
-                <TeamOutlined />
-                Constructor Archive
-              </span>
-
-              <div>
-                <h1 className="history-title">{constructor?.name}</h1>
-                <p className="history-subtitle">
-                  {constructor?.nationality || 'Historical constructor profile'}
-                </p>
-              </div>
-
-              <div className="history-chip-row">
-                <span className="history-chip history-chip--accent">
-                  <TrophyOutlined />
-                  Best Race Finish <strong>{bestFinish ? `P${bestFinish.position}` : '-'}</strong>
-                </span>
-                <span className="history-chip">
-                  <CalendarOutlined />
-                  Seasons <strong>{seasons.length}</strong>
-                </span>
-                <span className="history-chip">
-                  <FlagOutlined />
-                  Nationality <strong>{constructor?.nationality || '-'}</strong>
-                </span>
-                <span className="history-chip">
-                  <TeamOutlined />
-                  Latest Season <strong>{latestSeason?.season || '-'}</strong>
-                </span>
-              </div>
-            </div>
-          </Card>
+          {constructor ? <ConstructorProfileHero key={constructor.constructorId}
+            constructorId={constructor.constructorId} name={constructor.name} nationality={constructor.nationality}
+            season={latestSeason?.season || ''} firstSeason={firstSeason?.season} seasonsCount={seasons.length}
+            archive className="history-hero-card" /> : null}
 
           <h2 className="history-section-title">Career Summary</h2>
           <div className="history-summary-grid">

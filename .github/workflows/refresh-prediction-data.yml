@@ -14,7 +14,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: refresh-prediction-data
+  group: publish-race-winner-prediction
   cancel-in-progress: false
 
 env:
@@ -31,6 +31,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          ref: main
 
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
@@ -63,16 +64,48 @@ jobs:
       - name: Sync completed races
         run: npm run prediction:sync -- --season "${{ steps.season.outputs.value }}"
 
+      - name: Restore pre-race observations
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: data/prediction/pre-race
+          key: pre-race-v1-${{ steps.season.outputs.value }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: pre-race-v1-${{ steps.season.outputs.value }}-
+
+      - name: Capture available confirmed entries and grid
+        id: capture
+        run: npm run prediction:capture -- --season "${{ steps.season.outputs.value }}"
+
+      - name: Preserve new pre-race observations
+        if: steps.capture.outputs.changed == 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: data/prediction/pre-race
+          key: pre-race-v1-${{ steps.season.outputs.value }}-${{ github.run_id }}-${{ github.run_attempt }}
+
       - name: Verify prediction code
-        run: npx vitest run src/utils/currentSeasonPredictionData.test.ts src/utils/raceWinnerPrediction.test.ts
+        run: npx vitest run src/utils/currentSeasonPredictionData.test.ts src/utils/raceWinnerPrediction.test.ts src/utils/currentRacePrediction.test.ts src/utils/racePredictionTraining.test.ts src/utils/racePredictionCalibration.test.ts src/utils/racePredictionSelection.test.ts src/utils/preRaceObservationArchive.test.ts src/utils/racePredictionEvaluation.test.ts src/api/predictionPublication.test.ts src/api/predictionEvaluation.test.ts src/api/preRacePredictionInputs.test.ts
 
       - run: npm run type-check
+
+      - run: npm run prediction:type-check
 
       - name: Run security checks
         run: npm run security:check
 
       - name: Refresh rolling backtest
-        run: npm run prediction:backtest -- --season-from=2022 --season-to="${{ steps.season.outputs.value }}" --prediction-phase=post-quali --model=linear
+        run: npm run prediction:backtest -- --season-from=2022 --season-to="${{ steps.season.outputs.value }}" --model=linear
+
+      - name: Score original published forecasts
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: npm run prediction:evaluate -- --season "${{ steps.season.outputs.value }}"
+
+      - name: Publish next-race prediction
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: npm run prediction:publish -- --season "${{ steps.season.outputs.value }}"
 
       - name: Upload verified refresh output
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
@@ -80,7 +113,8 @@ jobs:
           name: prediction-refresh-output
           path: |
             data/prediction/seasons/
-            docs/model-artifacts/winner-prediction-backtest.json
+            data/prediction/pre-race/
+            docs/model-artifacts/race-prediction-models.json
           if-no-files-found: error
           retention-days: 1
 
@@ -91,9 +125,19 @@ jobs:
           name: prediction-refresh-diagnostics
           path: |
             data/prediction/seasons/
-            docs/model-artifacts/winner-prediction-backtest.json
+            data/prediction/pre-race/
+            docs/model-artifacts/race-prediction-models.json
           if-no-files-found: ignore
           retention-days: 7
+
+      - name: Save actual publication evaluation
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: prediction-publication-evaluation
+          path: artifacts/prediction-evaluation/
+          if-no-files-found: ignore
+          retention-days: 90
 
   publish:
     name: Publish verified changes
@@ -106,6 +150,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          ref: main
 
       - name: Download verified refresh output
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
@@ -117,6 +162,7 @@ jobs:
         uses: peter-evans/create-pull-request@5f6978faf089d4d20b00c7766989d076bb2fc7f1 # v8
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
+          base: main
           branch: automation/prediction-data-${{ needs.refresh.outputs.season }}
           delete-branch: true
           commit-message: 'chore: refresh F1 prediction data'

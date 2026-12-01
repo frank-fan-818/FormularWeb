@@ -2,13 +2,18 @@ import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Button, Card, Col, Empty, Row, Tag } from 'antd';
 import { ArrowLeftOutlined, CarOutlined, FlagOutlined, TrophyOutlined } from '@ant-design/icons';
-import { Helmet } from 'react-helmet-async';
-import dayjs from 'dayjs';
+import DocumentHead from '@/components/DocumentHead';
+import { TimingBeacon, ChartLoadingBeacon } from '@/components/loading/TimingBeacon';
+import { formatDateOnly } from '@/utils/dateTime';
 import type { TooltipComponentFormatterCallbackParams } from 'echarts';
 import { driverApi, seasonApi } from '@/api/ergast';
 import { historyProfilesApi } from '@/api/historyProfiles';
 import { supabaseApi } from '@/api/supabase';
-import { useSeasonData } from '@/hooks';
+import { useDriverStandingsCached, useSeasonRacesCached } from '@/hooks';
+import { usePointsComparison } from '@/hooks/usePointsComparison';
+import { PointsComparisonButton, PointsComparisonControls } from '@/components/charts/PointsComparisonControls';
+import { getComparisonChartOption } from '@/utils/pointsComparison';
+import { formatShortRaceName } from '@/utils/raceDisplayName';
 import { useAppStore } from '@/store';
 import type {
   BestFinishSummary,
@@ -21,8 +26,8 @@ import type {
 import { canCountChampionshipSeason, getCountableChampionshipSeasons } from '@/utils/championship';
 import { isSeasonComplete } from '@/utils/seasonCompletion';
 import { getTeamColor } from '@/utils/teamColors';
-import { DriverAvatar } from '@/utils/driverImages';
-import { ConstructorLogo } from '@/utils/constructorLogos';
+import { DriverProfileHero } from '@/components/drivers/DriverProfileHero';
+import { resolveDriverProfileIdentity } from '@/utils/driverDetails';
 import ProductSectionHeader from '@/components/product/ProductSectionHeader';
 import { escapeHtml, getFirstTooltipParam } from '@/utils/chartTooltip';
 import './DriverDetail.css';
@@ -61,6 +66,11 @@ const TEXT = {
   loadedCareerStats: '\u5386\u53f2 summary \u5df2\u52a0\u8f7d\u3002',
   historyUnavailable: '\u6682\u672a\u83b7\u53d6\u5230\u5386\u53f2\u8d5b\u5b63\u6863\u6848\u3002',
   raceEntries: '\u53c2\u8d5b\u573a\u6b21',
+  raceStarts: '正赛出场',
+  verifiedEntries: '已核验报名次数',
+  enteredWithoutStart: '仅报名，未参加正赛',
+  testReserve: '测试／储备车手',
+  noRaceStarts: '暂无世界锦标赛正赛出场记录。',
   raceWins: '\u5206\u7ad9\u51a0\u519b',
   podiums: '\u9886\u5956\u53f0',
   poles: '\u6746\u4f4d\u6b21\u6570',
@@ -91,7 +101,9 @@ const TEXT = {
   chartLoading: '\u6b63\u5728\u52a0\u8f7d\u56fe\u8868...',
 };
 
-const LazyEChartsPanel = lazy(() => import('@/components/charts/EChartsPanel'));
+const loadEChartsPanel = () => import('@/components/charts/EChartsPanel');
+const LazyEChartsPanel = lazy(loadEChartsPanel);
+void loadEChartsPanel().catch(() => undefined);
 
 function mapSupabaseDriver(driver: SupabaseDriverDetailRow): DriverProfile {
   return {
@@ -198,7 +210,8 @@ const DriverDetail = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const { currentSeason } = useAppStore();
-  const { driverStandings, races: currentSeasonRaces, loading: seasonLoading } = useSeasonData(currentSeason);
+  const { driverStandings, loading: seasonLoading } = useDriverStandingsCached(currentSeason);
+  const { races: currentSeasonRaces } = useSeasonRacesCached(currentSeason);
   const showHistoryOverview = location.pathname.startsWith('/history/drivers/');
 
   const [driver, setDriver] = useState<DriverProfile | null>(null);
@@ -217,6 +230,13 @@ const DriverDetail = () => {
   const touchStartRef = useRef<{ distance: number; scale: number } | null>(null);
 
   const currentStanding = driverId ? findStandingByDriverId(driverStandings, driverId) : null;
+  const comparison = usePointsComparison('driver', currentSeason,
+    currentStanding?.Driver.driverId || resolvedDriverId || driverId || '',
+    driverStandings.map(standing => ({
+      id: standing.Driver.driverId,
+      name: `${standing.Driver.givenName} ${standing.Driver.familyName}`,
+      color: getTeamColor(standing.Constructors[0]?.constructorId || ''),
+    })));
   const historySeasons = driverHistory?.seasons || [];
   const firstSeason = historySeasons.length > 0 ? historySeasons[historySeasons.length - 1] : null;
   const latestSeason = historySeasons[0] || null;
@@ -225,6 +245,9 @@ const DriverDetail = () => {
   const teamColor = currentStanding?.Constructors[0]?.constructorId
     ? getTeamColor(currentStanding.Constructors[0].constructorId)
     : (driverHistory?.recentConstructorId ? getTeamColor(driverHistory.recentConstructorId) : '#1890ff');
+  const profileDriver = resolveDriverProfileIdentity(driver, currentStanding?.Driver || null,
+    showHistoryOverview ? driverHistory : null);
+  const profileSeason = showHistoryOverview && !currentStanding ? latestSeason?.season || '' : currentSeason;
 
   const getTouchDistance = (touches: React.TouchList): number => {
     return Math.hypot(
@@ -266,7 +289,7 @@ const DriverDetail = () => {
   }, []);
 
   useEffect(() => {
-    if (seasonRaceResults.length === 0) {
+    if (seasonRaceResults.length === 0 && !comparison.data) {
       setChartEnabled(false);
       return;
     }
@@ -276,7 +299,7 @@ const DriverDetail = () => {
     }, 0);
 
     return () => window.clearTimeout(timer);
-  }, [seasonRaceResults.length]);
+  }, [seasonRaceResults.length, comparison.data]);
 
   useEffect(() => {
     if (!driverId || seasonLoading) {
@@ -302,6 +325,42 @@ const DriverDetail = () => {
       });
     } else {
       setDriver(null);
+    }
+
+    const knownDriverId = currentStanding?.Driver.driverId || null;
+    const prefetchedRaceResults = knownDriverId
+      ? driverApi.getDriverSeasonRaceResults(knownDriverId, currentSeason)
+      : null;
+    const sprintResultsPromise = seasonApi.getSeasonSprintResults(currentSeason);
+    void prefetchedRaceResults?.catch(() => undefined);
+    void sprintResultsPromise.catch(() => undefined);
+
+    const loadSeasonResults = async (
+      targetDriverId: string,
+      raceResultsPromise = driverApi.getDriverSeasonRaceResults(targetDriverId, currentSeason),
+    ) => {
+      const [raceResultsResult, sprintResultsResult] = await Promise.allSettled([
+        raceResultsPromise,
+        sprintResultsPromise,
+      ]);
+
+      if (cancelled) return;
+
+      setSeasonRaceResults(
+        raceResultsResult.status === 'fulfilled'
+          ? [...raceResultsResult.value].sort(
+              (left, right) => parseInt(left.round, 10) - parseInt(right.round, 10),
+            )
+          : [],
+      );
+      setSeasonSprintResults(
+        sprintResultsResult.status === 'fulfilled' ? sprintResultsResult.value : [],
+      );
+      setSeasonResultsLoading(false);
+    };
+
+    if (knownDriverId && prefetchedRaceResults) {
+      void loadSeasonResults(knownDriverId, prefetchedRaceResults);
     }
 
     const loadPrimaryData = async () => {
@@ -333,33 +392,17 @@ const DriverDetail = () => {
       setResolvedDriverId(nextResolvedDriverId);
       setLoading(false);
 
-      const [raceResultsResult, sprintResultsResult] = await Promise.allSettled([
-        driverApi.getDriverSeasonRaceResults(nextResolvedDriverId, currentSeason),
-        seasonApi.getSeasonSprintResults(currentSeason),
-      ]);
-
-      if (!cancelled) {
-        if (raceResultsResult.status === 'fulfilled') {
-          setSeasonRaceResults(
-            raceResultsResult.value.sort(
-              (left, right) => parseInt(left.round, 10) - parseInt(right.round, 10),
-            ),
-          );
-        } else {
-          setSeasonRaceResults([]);
-        }
-
-        setSeasonSprintResults(
-          sprintResultsResult.status === 'fulfilled' ? sprintResultsResult.value : [],
-        );
-        setSeasonResultsLoading(false);
+      if (!knownDriverId || nextResolvedDriverId !== knownDriverId) {
+        void loadSeasonResults(nextResolvedDriverId);
       }
     };
 
     void loadPrimaryData().catch(() => {
       if (!cancelled) {
         setLoading(false);
-        setSeasonResultsLoading(false);
+        if (!knownDriverId) {
+          setSeasonResultsLoading(false);
+        }
       }
     });
 
@@ -420,7 +463,7 @@ const DriverDetail = () => {
     });
 
     seasonRaceResults.forEach((race) => {
-      raceNames.push(race.raceName.replace(' Grand Prix', ''));
+      raceNames.push(formatShortRaceName(race));
       let raceTotalPoints = 0;
 
       if (race.Results && race.Results.length > 0) {
@@ -440,7 +483,7 @@ const DriverDetail = () => {
       cumulativePointsArr[cumulativePointsArr.length - 1] = totalPoints;
     }
 
-    return {
+    const option = {
       backgroundColor: 'transparent',
       tooltip: {
         trigger: 'axis',
@@ -536,11 +579,6 @@ const DriverDetail = () => {
           const maxVal = Math.max(value.max, totalPoints) * 1.1;
           return Math.ceil(maxVal / 10) * 10;
         },
-        interval: (value: { max: number }) => {
-          const maxVal = Math.max(value.max, totalPoints) * 1.1;
-          const roundedMax = Math.ceil(maxVal / 10) * 10;
-          return Math.ceil(roundedMax / 5 / 10) * 10;
-        },
       },
       series: [
         {
@@ -590,15 +628,15 @@ const DriverDetail = () => {
       animationDuration: 1500,
       animationEasing: 'cubicOut',
     };
+    return comparison.data && comparison.own && comparison.opponent
+      ? getComparisonChartOption(option, comparison.data, comparison.own, comparison.opponent)
+      : option;
   };
 
-  if (!driver && !loading && !seasonLoading) {
+  if (!profileDriver && !loading && !seasonLoading && !historyLoading) {
     return (
       <div className="driver-detail-container">
-        <Helmet>
-          <title>&#x8f66;&#x624b;&#x8be6;&#x60c5; &#8212; F1 Dashboard</title>
-          <meta name="description" content="F1&#x8f66;&#x624b;&#x8be6;&#x60c5;&#xff0c;&#x8d5b;&#x5b63;&#x6570;&#x636e;&#x3001;&#x751f;&#x6daf;&#x7edf;&#x8ba1;&#x548c;&#x79ef;&#x5206;&#x8d70;&#x52bf;" />
-        </Helmet>
+        <DocumentHead title="车手详情 — F1 Dashboard" description="F1车手详情，赛季数据、生涯统计和积分走势" />
         <Button icon={<ArrowLeftOutlined />} onClick={() => navigate(-1)} className="back-button">
           {TEXT.back}
         </Button>
@@ -611,38 +649,27 @@ const DriverDetail = () => {
 
   return (
     <div className="driver-detail-container">
-      <Helmet>
-        <title>{driver?.givenName && driver?.familyName ? `${driver.givenName} ${driver.familyName} \u2014 F1 Dashboard` : '\u8f66\u624b\u8be6\u60c5 \u2014 F1 Dashboard'}</title>
-        <meta name="description" content={`${driver?.givenName || ''} ${driver?.familyName || ''} F1\u8f66\u624b\u8be6\u60c5, \u8d5b\u5b63\u6570\u636e\u3001\u751f\u6daf\u7edf\u8ba1\u548c\u79ef\u5206\u8d70\u52bf`} />
-      </Helmet>
+      <DocumentHead
+        title={profileDriver?.givenName && profileDriver?.familyName ? `${profileDriver.givenName} ${profileDriver.familyName} — F1 Dashboard` : '车手详情 — F1 Dashboard'}
+        description={`${profileDriver?.givenName || ''} ${profileDriver?.familyName || ''} F1车手详情，赛季数据、生涯统计和积分走势`}
+      />
       <Button icon={<ArrowLeftOutlined />} onClick={() => navigate(-1)} className="back-button">
         {TEXT.back}
       </Button>
 
-      <Card loading={!driver && (seasonLoading || loading)} className="driver-profile-shell">
-        <section className="driver-profile-hero" style={{ borderTopColor: teamColor }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 16, flex: 1 }}>
-            <DriverAvatar driverId={driver?.driverId || resolvedDriverId || driverId || ''} size={96} />
-            <div className="driver-profile-copy">
-              <div className="driver-profile-kicker">
-                <ConstructorLogo constructorId={currentStanding?.Constructors[0]?.constructorId || driverHistory?.recentConstructorId || ''} size={20} />
-                <span style={{ marginLeft: 6 }}>{currentStanding?.Constructors[0]?.name || driverHistory?.recentConstructorName || '-'}</span>
-              </div>
-              <h1 className="driver-profile-name">
-                <span>{driver?.givenName || '-'}</span>
-                <strong>{driver?.familyName || ''}</strong>
-              </h1>
-              <div className="driver-profile-tags">
-                {driver?.code ? <Tag color="default">{driver.code}</Tag> : null}
-                <Tag color="default">{driver?.nationality || '-'}</Tag>
-                <Tag color="default">{currentSeason}</Tag>
-              </div>
-            </div>
-          </div>
-          <div className="driver-profile-number" style={{ color: teamColor }}>
-            {driver?.permanentNumber || driver?.code || '--'}
-          </div>
-        </section>
+      {!profileDriver && (seasonLoading || loading || historyLoading) ? (
+        <Card className="driver-profile-loading-card"><TimingBeacon label="正在加载车手资料" /></Card>
+      ) : (
+      <div className="driver-profile-shell">
+        {profileDriver ? <DriverProfileHero
+          key={profileDriver.driverId}
+          driver={profileDriver}
+          season={profileSeason}
+          archive={showHistoryOverview}
+          teamId={currentStanding?.Constructors[0]?.constructorId || driverHistory?.recentConstructorId || ''}
+          teamName={currentStanding?.Constructors[0]?.name || driverHistory?.recentConstructorName || ''}
+          teamColor={teamColor}
+        /> : null}
 
         <div className="driver-current-stat-grid">
           <Card className="driver-current-stat-card">
@@ -672,13 +699,12 @@ const DriverDetail = () => {
         </div>
 
         <ProductSectionHeader
-          index="01"
-          eyebrow={`${currentSeason} / FORM`}
           title={TEXT.pointsTrend}
-          description="用每一站的积分变化读取车手当前状态，而不是只看一个静态排名。"
         />
         <Card
           title={`${currentSeason} ${TEXT.pointsTrend}`}
+          className="season-points-card"
+          extra={<PointsComparisonButton comparison={comparison} />}
           style={{ marginBottom: 24, borderRadius: 12, overflow: 'hidden' }}
           styles={{
             header: {
@@ -690,9 +716,11 @@ const DriverDetail = () => {
             body: { padding: isMobile ? 0 : 24 },
           }}
         >
-          {seasonRaceResults.length > 0 ? (
+          <PointsComparisonControls comparison={comparison} kind="driver" />
+          {seasonRaceResults.length > 0 || comparison.data ? (
             <div
               className="chart-scroll-container"
+              aria-busy={comparison.loading}
               ref={chartContainerRef}
               onTouchStart={handleTouchStart}
               onTouchMove={handleTouchMove}
@@ -701,7 +729,7 @@ const DriverDetail = () => {
               <div
                 className="chart-scroll-content"
                 style={{
-                  width: isMobile ? Math.max(seasonRaceResults.length * 70 * chartScale, window.innerWidth) : '100%',
+                  width: isMobile ? Math.max((comparison.data?.rounds.length ?? seasonRaceResults.length) * 70 * chartScale, window.innerWidth) : '100%',
                   transform: isMobile ? 'scaleX(1)' : 'none',
                   transformOrigin: 'left center',
                 }}
@@ -709,29 +737,23 @@ const DriverDetail = () => {
                 {chartEnabled ? (
                   <Suspense
                     fallback={(
-                      <div style={{ textAlign: 'center', padding: 40, color: '#999' }}>
-                        {TEXT.chartLoading}
-                      </div>
+                      <ChartLoadingBeacon label={TEXT.chartLoading} />
                     )}
                   >
                     <LazyEChartsPanel
-                      chartKey={`${resolvedDriverId || driverId}-${currentSeason}-${seasonRaceResults.length}`}
+                      chartKey={`${resolvedDriverId || driverId}-${currentSeason}-${seasonRaceResults.length}-${comparison.data ? comparison.opponent?.id : ''}`}
                       option={getPointsChartOption()}
                       height={chartHeight}
-                      ariaLabel="车手本赛季各分站积分与累计积分趋势图。"
+                      ariaLabel={comparison.data ? `${comparison.own?.name} 与 ${comparison.opponent?.name} 本赛季逐站累计积分对比图。` : '车手本赛季各分站积分与累计积分趋势图。'}
                     />
                   </Suspense>
                 ) : (
-                  <div style={{ textAlign: 'center', padding: 40, color: '#999' }}>
-                    {TEXT.chartLoading}
-                  </div>
+                  <ChartLoadingBeacon label={TEXT.chartLoading} />
                 )}
               </div>
             </div>
           ) : seasonResultsLoading ? (
-            <div style={{ textAlign: 'center', padding: 40, color: '#999' }}>
-              {TEXT.chartLoading}
-            </div>
+            <ChartLoadingBeacon label={TEXT.chartLoading} />
           ) : (
             <div style={{ textAlign: 'center', padding: 40, color: '#999' }}>{TEXT.noTrendData}</div>
           )}
@@ -742,14 +764,21 @@ const DriverDetail = () => {
             <div className="driver-history-heading">
               <h3>{TEXT.careerStats}</h3>
               <div className="history-inline-note">
-                {historyLoading ? TEXT.loadingCareerStats : TEXT.loadedCareerStats}
+                {historyLoading
+                  ? TEXT.loadingCareerStats
+                  : driverHistory
+                    ? TEXT.loadedCareerStats
+                    : TEXT.historyUnavailable}
               </div>
             </div>
-            <Row gutter={[16, 16]} className="driver-career-stat-grid">
+            {historyLoading ? (
+              <Card className="driver-history-loading-card"><TimingBeacon label="正在加载历史统计" /></Card>
+            ) : driverHistory ? (
+              <Row gutter={[16, 16]} className="driver-career-stat-grid">
               <Col xs={24} sm={8}>
                 <Card className="driver-career-stat-card">
                   <div className="driver-career-stat-label">
-                    <FlagOutlined /> {TEXT.raceEntries}
+                    <FlagOutlined /> {driverHistory.participationStatus ? TEXT.raceStarts : TEXT.raceEntries}
                   </div>
                   <div className="driver-career-stat-value" style={{ color: teamColor }}>
                     {driverHistory?.careerSummary.raceCount ?? driver?.totalRaceStarts ?? 0}
@@ -806,10 +835,22 @@ const DriverDetail = () => {
                   </div>
                 </Card>
               </Col>
-            </Row>
+              </Row>
+            ) : (
+              <Card className="driver-history-empty-card">
+                <Empty description={TEXT.historyUnavailable} />
+              </Card>
+            )}
 
             {driverHistory ? (
               <>
+                {driverHistory.participationStatus ? (
+                  <Card className="driver-history-meta-card driver-participation-card">
+                    <Tag>{driverHistory.participationStatus === 'test_reserve' ? TEXT.testReserve : TEXT.enteredWithoutStart}</Tag>
+                    <p>{driverHistory.participationNote}</p>
+                    <p>{TEXT.verifiedEntries}：{driverHistory.entryCount}</p>
+                  </Card>
+                ) : null}
                 <div className="driver-history-meta-grid">
                   <Card className="driver-history-meta-card">
                     <div className="driver-history-meta-label">{TEXT.firstSeason}</div>
@@ -835,7 +876,7 @@ const DriverDetail = () => {
 
                 <Card title={TEXT.seasonTimeline} className="driver-history-table-card">
                   {historySeasons.length === 0 ? (
-                    <Empty description={TEXT.seasonHistoryUnavailable} />
+                    <Empty description={driverHistory.participationStatus ? TEXT.noRaceStarts : TEXT.seasonHistoryUnavailable} />
                   ) : (
                     <div className="driver-history-table-wrapper">
                       <table className="driver-history-table">
@@ -882,26 +923,20 @@ const DriverDetail = () => {
                   )}
                 </Card>
               </>
-            ) : (
-              !historyLoading ? (
-                <Card style={{ marginBottom: 24 }}>
-                  <Empty description={TEXT.historyUnavailable} />
-                </Card>
-              ) : null
-            )}
+            ) : null}
           </section>
         ) : null}
 
         <Card title={TEXT.driverInfo}>
           <Row gutter={[24, 16]}>
             <Col xs={24} sm={12}>
-              <p><strong>{TEXT.name}</strong>{driver?.givenName} {driver?.familyName}</p>
-              <p><strong>{TEXT.code}</strong>{driver?.code || '-'}</p>
-              <p><strong>{TEXT.number}</strong>{driver?.permanentNumber || '-'}</p>
-              <p><strong>{TEXT.nationality}</strong>{driver?.nationality || '-'}</p>
+              <p><strong>{TEXT.name}</strong>{profileDriver?.givenName} {profileDriver?.familyName}</p>
+              <p><strong>{TEXT.code}</strong>{profileDriver?.code || '-'}</p>
+              <p><strong>{TEXT.number}</strong>{profileDriver?.permanentNumber || '-'}</p>
+              <p><strong>{TEXT.nationality}</strong>{profileDriver?.nationality || '-'}</p>
             </Col>
             <Col xs={24} sm={12}>
-              <p><strong>{TEXT.birthDate}</strong>{driver?.dateOfBirth ? dayjs(driver.dateOfBirth).format('YYYY-MM-DD') : '-'}</p>
+              <p><strong>{TEXT.birthDate}</strong>{profileDriver?.dateOfBirth ? formatDateOnly(profileDriver.dateOfBirth) : '-'}</p>
               <p><strong>{TEXT.currentTeam}</strong>{currentStanding?.Constructors[0]?.name || driverHistory?.recentConstructorName || '-'}</p>
               {driverHistory?.recentConstructorName ? (
                 <p><strong>{TEXT.recentTeam}</strong>{driverHistory.recentConstructorName}</p>
@@ -909,7 +944,8 @@ const DriverDetail = () => {
             </Col>
           </Row>
         </Card>
-      </Card>
+      </div>
+      )}
     </div>
   );
 };

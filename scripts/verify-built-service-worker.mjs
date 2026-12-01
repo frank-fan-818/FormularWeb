@@ -47,6 +47,14 @@ requirePattern(
   /caches\.open\(SHELL_CACHE\)\.then\(\(cache\) => cache\.match\(request\)/,
   'shell assets must only read the current shell cache',
 );
+requirePattern(
+  /response\.ok[\s\S]*?content-type[\s\S]*?includes\('json'\)[\s\S]*?cache\.put\(request, response\.clone\(\)\)/,
+  'only successful JSON API responses may enter the data cache',
+);
+requirePattern(
+  /trimCache\(cache, 120\)/,
+  'the public API data cache must remain bounded',
+);
 
 forbidPattern(
   /\bcaches\.match\(/,

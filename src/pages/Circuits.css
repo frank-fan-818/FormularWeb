@@ -36,7 +36,11 @@
   border: 1px solid var(--border-secondary);
   background: var(--bg-card);
   box-shadow: var(--shadow-sm);
-  transition: all var(--transition-base);
+  transition:
+    transform var(--motion-duration-standard) var(--motion-ease-standard),
+    box-shadow var(--motion-duration-standard) var(--motion-ease-standard),
+    border-color var(--motion-duration-fast) var(--motion-ease-standard),
+    background-color var(--motion-duration-fast) var(--motion-ease-standard);
   cursor: pointer;
 }
 
@@ -147,22 +151,17 @@
   min-height: 210px;
   place-items: center;
   overflow: hidden;
-  background:
-    linear-gradient(var(--race-control-grid) 1px, transparent 1px),
-    linear-gradient(90deg, var(--race-control-grid) 1px, transparent 1px),
-    var(--race-control-panel);
-  background-size: 22px 22px;
+  background: var(--surface-dark-text);
   border-bottom: 1px solid var(--border-secondary);
 }
 
 .circuit-atlas-map > div { width: 100%; min-height: 180px !important; }
-.circuit-atlas-image { width: 78%; max-width: 280px; height: 160px; object-fit: contain; filter: contrast(1.2); transition: transform 350ms var(--ease-out-expo); }
-.circuit-atlas-card:hover .circuit-atlas-image { transform: scale(1.06) rotate(-1deg); }
+.circuit-detailed-map--preview .circuit-atlas-image { width: 100%; max-width: none; height: 180px; object-fit: contain; }
 .circuit-atlas-index { position: absolute; top: 14px; left: 14px; color: var(--race-control-apex); font: 800 11px/1 var(--font-mono); letter-spacing: 0.08em; }
 
 .circuit-atlas-copy { padding: 20px 20px 14px; }
 .circuit-atlas-country { color: var(--race-control-apex); font: 700 10px/1.2 var(--font-mono); letter-spacing: 0.14em; text-transform: uppercase; }
-.circuit-atlas-copy h2 { min-height: 54px; margin: 7px 0 8px; color: var(--text-primary); font-family: var(--font-display); font-size: 25px; line-height: 1.08; letter-spacing: -0.035em; }
+.circuit-atlas-copy h2 { min-height: 54px; margin: 7px 0 8px; color: var(--text-primary); font-family: var(--font-display); font-size: 25px; line-height: 1.08; letter-spacing: var(--tracking-normal); }
 .circuit-atlas-copy p { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--text-secondary); font-size: 12px; }
 
 .circuit-atlas-specs { display: grid; grid-template-columns: repeat(3, 1fr); border-block: 1px solid var(--border-secondary); }
@@ -175,23 +174,6 @@
 .circuit-atlas-empty { padding: 48px; color: var(--text-secondary); text-align: center; border: 1px dashed var(--border-primary); }
 
 @media (max-width: 1080px) { .circuit-atlas-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-
-.stat-value {
-  display: block;
-  font-size: var(--text-2xl);
-  font-weight: var(--font-bold);
-  line-height: 1;
-  font-family: var(--font-family);
-  color: var(--bg-card);
-}
-
-.stat-label {
-  display: block;
-  font-size: var(--text-xs);
-  color: rgba(255, 255, 255, 0.72);
-  font-weight: var(--font-medium);
-  margin-top: var(--space-1);
-}
 
 @keyframes slideUp {
   from {
@@ -217,7 +199,7 @@
   .circuit-atlas-grid { grid-template-columns: 1fr; }
   .circuit-atlas-map { min-height: 170px; }
   .circuit-atlas-map > div { min-height: 150px !important; }
-  .circuit-atlas-image { height: 130px; }
+  .circuit-detailed-map--preview .circuit-atlas-image { height: 150px; }
   .circuit-atlas-copy h2 { min-height: 0; font-size: 22px; }
   .list-page-container {
     padding: var(--space-2);

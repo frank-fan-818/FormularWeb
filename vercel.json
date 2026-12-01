@@ -4,7 +4,7 @@
     {
       "src": "/(.*)",
       "headers": {
-        "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; frame-ancestors 'none'; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'self'; img-src 'self' https://*.supabase.co https://media.formula1.com data:; connect-src 'self' https://*.supabase.co; worker-src 'self' blob:; manifest-src 'self'; upgrade-insecure-requests",
+        "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; frame-ancestors 'none'; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; img-src 'self' https://*.supabase.co https://media.formula1.com data:; connect-src 'self' https://*.supabase.co; worker-src 'self' blob:; manifest-src 'self'; upgrade-insecure-requests",
         "X-Content-Type-Options": "nosniff",
         "X-Frame-Options": "DENY",
         "Referrer-Policy": "strict-origin-when-cross-origin",
@@ -16,9 +16,23 @@
       "continue": true
     },
     {
+      "src": "/fastf1(?:/.*)?",
+      "status": 404,
+      "headers": {
+        "Cache-Control": "no-store"
+      }
+    },
+    {
       "src": "/assets/(.*)",
       "headers": {
         "Cache-Control": "public, max-age=31536000, immutable"
+      },
+      "continue": true
+    },
+    {
+      "src": "/release.json",
+      "headers": {
+        "Cache-Control": "no-store"
       },
       "continue": true
     },
@@ -31,7 +45,37 @@
     },
     {
       "src": "/f1-api/(.*)",
+      "headers": {
+        "x-vercel-enable-rewrite-caching": "1"
+      },
+      "transforms": [
+        {
+          "type": "request.headers",
+          "op": "set",
+          "target": { "key": "user-agent" },
+          "args": "FormularOneWeb-Proxy/1.0"
+        }
+      ],
       "dest": "https://api.jolpi.ca/ergast/f1/$1"
+    },
+    {
+      "src": "/news-feed/motorsport",
+      "dest": "/api/news-feed?source=motorsport"
+    },
+    {
+      "src": "/news-feed/fia",
+      "dest": "/api/news-feed?source=fia"
+    },
+    {
+      "src": "/news-feed/reddit",
+      "dest": "/api/news-feed?source=reddit"
+    },
+    {
+      "src": "/news-feed(?:/.*)?",
+      "status": 404,
+      "headers": {
+        "Cache-Control": "no-store"
+      }
     },
     {
       "handle": "filesystem"

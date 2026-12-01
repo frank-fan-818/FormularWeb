@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { seasonApi } from '@/api/ergast';
-import { raceSessionResultsApi } from '@/api/raceSessionResults';
 import type {
   QualifyingResult,
   Race,
+  RaceSessionClassification,
   RaceClassificationSessionKey,
   DeferredRaceSessionKey,
   RaceRouteSection,
@@ -11,7 +10,11 @@ import type {
   Result,
 } from '@/types';
 import { DEFERRED_RACE_SESSION_KEYS } from '@/types';
-import { mergeUniqueSessionTabs, removeSessionTabs } from '@/pages/Race/shared/sessionData';
+import {
+  mergeUniqueSessionTabs, removeSessionTabs, buildDriverLookup, buildConstructorLookup,
+  buildFallbackDriver, buildFallbackConstructor, buildPracticeRanking,
+  buildFastF1QualifyingRows, buildSessionResultByDriver,
+} from '@/pages/Race/shared/sessionData';
 import {
   getAvailableDeferredSessionTabs,
   getRaceIdentity,
@@ -25,6 +28,49 @@ const EMPTY_ERRORS: Record<string, string> = {};
 const EMPTY_RESULTS: Result[] = [];
 const EMPTY_QUALIFYING_RESULTS: QualifyingResult[] = [];
 
+export async function loadFastF1Classification(
+  season: string, round: string, session: RaceSessionCode, race: Race | null,
+): Promise<RaceSessionClassification | null> {
+  const analytics = await fastF1AnalyticsApi.getRaceAnalytics(season, round, session);
+  if (!analytics) return null;
+  const participants = [...(race?.Results || []), ...(race?.QualifyingResults || [])];
+  const drivers = buildDriverLookup(participants);
+  const constructors = buildConstructorLookup(participants);
+  if (session === 'SQ' || session === 'SS') {
+    // Some exports synthesize phase positions from driver order even when
+    // official classification and all phase times are absent.
+    const hasClassification = analytics.sessionResults?.some((result) => (result.position || 0) > 0);
+    const rows = buildFastF1QualifyingRows(analytics, drivers, constructors);
+    if (!hasClassification && !rows.some((row) => row.Q1 || row.Q2 || row.Q3)) return null;
+    return rows.length ? { season, round, QualifyingResults: rows } : null;
+  }
+  const byDriver = buildSessionResultByDriver(analytics);
+  if (analytics.sessionResults?.some((result) => result.position && result.time)) {
+    const rows = analytics.sessionResults.map((result): Result => ({
+      number: result.driverNumber || '', position: String(result.position || '-'),
+      positionText: String(result.position || '-'), points: '0', grid: '-', status: '',
+      laps: result.laps == null ? '' : String(result.laps),
+      Time: { millis: '', time: result.time || '-' },
+      Driver: buildFallbackDriver(result.driver, drivers, result),
+      Constructor: buildFallbackConstructor(result.team, constructors),
+    }));
+    return { season, round, Results: rows };
+  }
+  const rows = buildPracticeRanking(analytics).map((item, index): Result => {
+    const classification = byDriver.get(item.driver);
+    const team = item.team || analytics.lapTimeSeries.find((series) => series.driver === item.driver)?.team || '';
+    return {
+      number: classification?.driverNumber || '',
+      position: String(index + 1), positionText: String(index + 1), points: '0', grid: '-',
+      laps: classification?.laps == null ? '' : String(classification.laps),
+      status: '', Time: { millis: '', time: item.bestTime },
+      Driver: buildFallbackDriver(item.driver, drivers, classification),
+      Constructor: buildFallbackConstructor(team, constructors),
+    };
+  });
+  return rows.length ? { season, round, Results: rows } : null;
+}
+
 interface UseRaceDeferredSessionsOptions {
   season: string;
   round: string | undefined;
@@ -32,24 +78,28 @@ interface UseRaceDeferredSessionsOptions {
   routeSection: RaceRouteSection;
   activeSessionTab: RaceClassificationSessionKey;
   flowId?: string;
+  allowAnalytics?: boolean;
+  discoveryEnabled?: boolean;
 }
 
 export async function loadRaceSessionWithFallback(
-  primary: () => Promise<Race | null>,
-  fallback: () => Promise<Race | null>,
+  primary: () => Promise<RaceSessionClassification | null>,
+  fallback: () => Promise<RaceSessionClassification | null>,
   diagnostics?: DiagnosticLoggerScope | null,
   operation = 'deferred_session',
-): Promise<Race | null> {
+  fallbackSource: 'jolpica' | 'fastf1_static' | 'supabase' = 'jolpica',
+  primarySource: 'supabase' | 'fastf1_static' = 'supabase',
+): Promise<RaceSessionClassification | null> {
   try {
     const primaryData = await primary();
     if (primaryData) return primaryData;
-    diagnostics?.log({ operation, outcome: 'degraded', source: 'supabase', reasonCode: 'source_empty' });
+    diagnostics?.log({ operation, outcome: 'degraded', source: primarySource, reasonCode: 'source_empty' });
   } catch (error) {
-    diagnostics?.log({ operation, outcome: 'degraded', source: 'supabase', error });
+    diagnostics?.log({ operation, outcome: 'degraded', source: primarySource, error });
     // The official source remains usable when optional database data is unavailable.
   }
   const fallbackData = await fallback();
-  diagnostics?.log({ operation, outcome: fallbackData ? 'succeeded' : 'empty', source: 'jolpica' });
+  diagnostics?.log({ operation, outcome: fallbackData ? 'succeeded' : 'empty', source: fallbackSource });
   return fallbackData;
 }
 
@@ -59,8 +109,9 @@ export function getDeferredSessionsToLoad(
   availableTabs: string[],
 ): DeferredRaceSessionKey[] {
   if (routeSection === 'sprint') {
-    return (['sprintQualifying', 'sprint'] as DeferredRaceSessionKey[])
-      .filter((sessionKey) => availableTabs.includes(sessionKey));
+    // A direct Sprint route is itself a request to inspect both classifications.
+    // Do not gate the load on optional database discovery or incomplete schedule rows.
+    return ['sprintQualifying', 'sprint'];
   }
   if (routeSection === 'qualifying' && availableTabs.includes('sprintQualifying')) {
     return ['sprintQualifying'];
@@ -71,6 +122,10 @@ export function getDeferredSessionsToLoad(
   return [];
 }
 
+export function getSprintClassificationResults(sessionData: RaceSessionClassification | null): Result[] {
+  return sessionData?.SprintResults || sessionData?.Results || [];
+}
+
 export function useRaceDeferredSessions({
   season,
   round,
@@ -78,6 +133,8 @@ export function useRaceDeferredSessions({
   routeSection,
   activeSessionTab,
   flowId,
+  allowAnalytics = true,
+  discoveryEnabled = true,
 }: UseRaceDeferredSessionsOptions) {
   const [sprintResults, setSprintResults] = useState<Result[]>([]);
   const [sprintQualifyingResults, setSprintQualifyingResults] = useState<QualifyingResult[]>([]);
@@ -128,7 +185,7 @@ export function useRaceDeferredSessions({
   }, [raceIdentity]);
 
   useEffect(() => {
-    if (!round) return;
+    if (!round || !discoveryEnabled) return;
     let cancelled = false;
     const requestedIdentity = raceIdentity;
     diagnostics?.log({ operation: 'session_discovery', outcome: 'started', source: 'supabase' });
@@ -148,15 +205,19 @@ export function useRaceDeferredSessions({
       })
       .catch((error) => {
         if (!cancelled) {
-          diagnostics?.log({ operation: 'session_discovery', outcome: 'failed', source: 'supabase', error });
-          setLoadErrors((current) => ({
-            ...current,
-            discovery: '场次列表暂时无法完整更新',
-          }));
+          diagnostics?.log({ operation: 'session_discovery', outcome: 'degraded', source: 'supabase', error });
+          setAvailableDbSessions([]);
+          setAvailableIdentity(requestedIdentity);
+          setLoadErrors((current) => {
+            if (!current.discovery) return current;
+            const next = { ...current };
+            delete next.discovery;
+            return next;
+          });
         }
       });
     return () => { cancelled = true; };
-  }, [diagnostics, discoveryReloadKey, raceIdentity, round, season]);
+  }, [diagnostics, discoveryEnabled, discoveryReloadKey, raceIdentity, round, season]);
 
   useEffect(() => {
     if (!round || !sessionsToLoad.length) {
@@ -173,7 +234,7 @@ export function useRaceDeferredSessions({
     setLoadingTabs((current) => mergeUniqueSessionTabs(current, pendingSessions));
 
     const load = async (sessionKey: DeferredRaceSessionKey) => {
-      let sessionData: Race | null = null;
+      let sessionData: RaceSessionClassification | null = null;
       if (sessionKey === 'sprint') {
         sessionData = await loadRaceSessionWithFallback(
           () => raceSessionResultsApi.getSprintResult(season, round),
@@ -182,33 +243,45 @@ export function useRaceDeferredSessions({
           'sprint_results',
         );
       } else if (sessionKey === 'sprintQualifying') {
-        sessionData = await raceSessionResultsApi.getSprintQualifyingResult(season, round);
+        sessionData = await loadRaceSessionWithFallback(
+          async () => {
+            if (!allowAnalytics) return null;
+            const preferred = season === '2023' ? 'SS' : 'SQ';
+            return await loadFastF1Classification(season, round, preferred, raceInfo)
+              || await loadFastF1Classification(season, round, preferred === 'SS' ? 'SQ' : 'SS', raceInfo);
+          },
+          () => raceSessionResultsApi.getSprintQualifyingResult(season, round),
+          diagnostics, 'sprint_qualifying_results', 'supabase', 'fastf1_static',
+        );
       } else if (sessionKey === 'fp1') {
         sessionData = await loadRaceSessionWithFallback(
+          () => allowAnalytics ? loadFastF1Classification(season, round, 'FP1', raceInfo) : Promise.resolve(null),
           () => raceSessionResultsApi.getPracticeResult(season, round, 1),
-          () => seasonApi.getPracticeResults(season, round, 1),
           diagnostics,
           'fp1_results',
+          'supabase', 'fastf1_static',
         );
       } else if (sessionKey === 'fp2') {
         sessionData = await loadRaceSessionWithFallback(
+          () => allowAnalytics ? loadFastF1Classification(season, round, 'FP2', raceInfo) : Promise.resolve(null),
           () => raceSessionResultsApi.getPracticeResult(season, round, 2),
-          () => seasonApi.getPracticeResults(season, round, 2),
           diagnostics,
           'fp2_results',
+          'supabase', 'fastf1_static',
         );
       } else if (sessionKey === 'fp3') {
         sessionData = await loadRaceSessionWithFallback(
+          () => allowAnalytics ? loadFastF1Classification(season, round, 'FP3', raceInfo) : Promise.resolve(null),
           () => raceSessionResultsApi.getPracticeResult(season, round, 3),
-          () => seasonApi.getPracticeResults(season, round, 3),
           diagnostics,
           'fp3_results',
+          'supabase', 'fastf1_static',
         );
       }
       if (cancelled) return;
       const resultCount = Math.max(sessionData?.Results?.length || 0, sessionData?.QualifyingResults?.length || 0, sessionData?.SprintResults?.length || 0);
       diagnostics?.log({ operation: `${sessionKey}_state`, outcome: resultCount ? 'succeeded' : 'empty', itemCount: resultCount, session: sessionKey });
-      if (sessionKey === 'sprint') setSprintResults(sessionData?.Results || sessionData?.SprintResults || []);
+      if (sessionKey === 'sprint') setSprintResults(getSprintClassificationResults(sessionData));
       if (sessionKey === 'sprintQualifying') setSprintQualifyingResults(sessionData?.QualifyingResults || []);
       if (sessionKey === 'fp1') setFp1Results(sessionData?.Results || []);
       if (sessionKey === 'fp2') setFp2Results(sessionData?.Results || []);
@@ -244,7 +317,7 @@ export function useRaceDeferredSessions({
       loadingTabsRef.current = removeSessionTabs(loadingTabsRef.current, pendingSessions) as DeferredRaceSessionKey[];
       setLoadingTabs((current) => removeSessionTabs(current, pendingSessions));
     };
-  }, [diagnostics, raceIdentity, reloadKey, round, season, sessionsToLoad]);
+  }, [allowAnalytics, diagnostics, raceIdentity, raceInfo, reloadKey, round, season, sessionsToLoad]);
 
   const retrySession = useCallback((sessionKey: DeferredRaceSessionKey) => {
     loadedTabsRef.current = removeSessionTabs(loadedTabsRef.current, [sessionKey]) as DeferredRaceSessionKey[];
@@ -284,3 +357,18 @@ export function useRaceDeferredSessions({
     retrySession,
   };
 }
+
+const seasonApi = {
+  getSprintResults: (...args: Parameters<typeof import('@/api/ergast').seasonApi.getSprintResults>) => import('@/api/ergast').then(module => module.seasonApi.getSprintResults(...args)),
+};
+
+const raceSessionResultsApi = {
+  getAvailableSessions: (...args: Parameters<typeof import('@/api/raceSessionResults').raceSessionResultsApi.getAvailableSessions>) => import('@/api/raceSessionResults').then(module => module.raceSessionResultsApi.getAvailableSessions(...args)),
+  getPracticeResult: (...args: Parameters<typeof import('@/api/raceSessionResults').raceSessionResultsApi.getPracticeResult>) => import('@/api/raceSessionResults').then(module => module.raceSessionResultsApi.getPracticeResult(...args)),
+  getSprintQualifyingResult: (...args: Parameters<typeof import('@/api/raceSessionResults').raceSessionResultsApi.getSprintQualifyingResult>) => import('@/api/raceSessionResults').then(module => module.raceSessionResultsApi.getSprintQualifyingResult(...args)),
+  getSprintResult: (...args: Parameters<typeof import('@/api/raceSessionResults').raceSessionResultsApi.getSprintResult>) => import('@/api/raceSessionResults').then(module => module.raceSessionResultsApi.getSprintResult(...args)),
+};
+
+const fastF1AnalyticsApi = {
+  getRaceAnalytics: (...args: Parameters<typeof import('@/api/fastf1Analytics').fastF1AnalyticsApi.getRaceAnalytics>) => import('@/api/fastf1Analytics').then(module => module.fastF1AnalyticsApi.getRaceAnalytics(...args)),
+};

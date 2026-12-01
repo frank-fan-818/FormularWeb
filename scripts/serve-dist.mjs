@@ -1,3 +1,7 @@
+import newsFeedHandler from '../api/news-feed.mjs';
+import pitStopsHandler from '../api/pit-stops.mjs';
+import { createRaceWeatherHandler } from '../api/race-weather.mjs';
+import { loadEnv } from 'vite';
 import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, resolve, sep } from 'node:path';
@@ -8,12 +12,20 @@ const host = '127.0.0.1';
 const port = 4173;
 const mockF1Api = process.env.F1_API_MOCK_EMPTY === '1';
 const mockCanonicalF1Api = process.env.F1_API_MOCK_CANONICAL === '1';
+const raceWeatherHandler = createRaceWeatherHandler({ env: { ...loadEnv('production', process.cwd(), ''), ...process.env } });
+const newsFeeds = JSON.parse(readFileSync(new URL('../config/news-feeds.json', import.meta.url), 'utf8'));
 const buildManifest = JSON.parse(
   readFileSync(resolve(distRoot, '.vite', 'manifest.json'), 'utf8'),
 );
 const appEntryPath = `/${buildManifest['index.html'].file}`;
 const settingsAssetPath = `/${buildManifest['src/pages/Settings.tsx'].file}`;
 const removedSettingsAssetPath = '/assets/Settings-qa-removed.js';
+const settingsImporterPaths = new Set([
+  appEntryPath,
+  ...Object.values(buildManifest)
+    .filter((entry) => entry.dynamicImports?.includes('src/pages/Settings.tsx'))
+    .map((entry) => `/${entry.file}`),
+]);
 const contentTypes = {
   '.css': 'text/css; charset=utf-8',
   '.html': 'text/html; charset=utf-8',
@@ -34,8 +46,36 @@ if (!existsSync(resolve(distRoot, 'index.html'))) {
   throw new Error('dist/index.html is missing; run npm run build first.');
 }
 
-const server = createServer((request, response) => {
+const server = createServer(async (request, response) => {
   const pathname = decodeURIComponent(new URL(request.url || '/', `http://${host}`).pathname);
+  if (pathname === '/api/race-weather') {
+    await raceWeatherHandler(request, response);
+    return;
+  }
+  if (pathname === '/api/pit-stops') {
+    await pitStopsHandler(request, response);
+    return;
+  }
+  // Vercel serves this script in production. Local QA must not send real visits.
+  if (pathname === '/_vercel/insights/script.js') {
+    response.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store' });
+    response.end('/* Web Analytics is disabled in local QA. */');
+    return;
+  }
+  if (pathname === '/news-feed' || pathname.startsWith('/news-feed/')) {
+    const source = pathname.slice('/news-feed/'.length);
+    if (!Object.hasOwn(newsFeeds, source) || !['GET', 'HEAD'].includes(request.method || '')) {
+      response.writeHead(404, { 'Content-Type': 'text/plain' }); response.end('Not found'); return;
+    }
+    request.url = `/api/news-feed?source=${source}`;
+    await newsFeedHandler(request, response);
+    return;
+  }
+  if (pathname === '/fastf1' || pathname.startsWith('/fastf1/')) {
+    response.writeHead(404, { 'Cache-Control': 'no-store', 'Content-Type': 'text/plain' });
+    response.end('Not found');
+    return;
+  }
   const qaVersion = request.headers.cookie
     ?.match(/(?:^|;\s*)qa-sw-version=([0-9a-f]{12})(?:;|$)/)?.[1];
 
@@ -125,8 +165,8 @@ const server = createServer((request, response) => {
     }
   }
 
-  if (qaVersion === 'aaaaaaaaaaaa' && pathname === appEntryPath) {
-    const oldAppEntry = readFileSync(resolve(distRoot, appEntryPath.slice(1)), 'utf8')
+  if (qaVersion === 'aaaaaaaaaaaa' && settingsImporterPaths.has(pathname)) {
+    const oldAppEntry = readFileSync(resolve(distRoot, pathname.slice(1)), 'utf8')
       .replaceAll(settingsAssetPath.split('/').at(-1), removedSettingsAssetPath.split('/').at(-1));
     response.statusCode = 200;
     response.setHeader('Cache-Control', 'no-store');

@@ -57,6 +57,14 @@ const memoryStorageAdapter: CacheStorageAdapter = {
   },
 };
 
+export function browserStorage(prefix: string): CacheStorageAdapter {
+  return {
+    async get(key) { return window.localStorage.getItem(prefix + key); },
+    async set(key, value) { window.localStorage.setItem(prefix + key, value); },
+    async remove(key) { window.localStorage.removeItem(prefix + key); },
+  };
+}
+
 function createBrowserStorageAdapter(): CacheStorageAdapter | null {
   if (typeof window === 'undefined') {
     return null;
@@ -68,17 +76,7 @@ function createBrowserStorageAdapter(): CacheStorageAdapter | null {
     storage.setItem(probeKey, '1');
     storage.removeItem(probeKey);
 
-    return {
-      async get(key: string) {
-        return storage.getItem(`${CACHE_KEY_PREFIX}${key}`);
-      },
-      async set(key: string, value: string) {
-        storage.setItem(`${CACHE_KEY_PREFIX}${key}`, value);
-      },
-      async remove(key: string) {
-        storage.removeItem(`${CACHE_KEY_PREFIX}${key}`);
-      },
-    };
+    return browserStorage(CACHE_KEY_PREFIX);
   } catch {
     return null;
   }
@@ -165,24 +163,17 @@ async function resolvePersistentStorageAdapter(): Promise<CacheStorageAdapter> {
   return memoryStorageAdapter;
 }
 
+const storageAdapter = () => resolvedStoragePromise ??= resolvePersistentStorageAdapter();
+
 const persistentStorage: CacheStorageAdapter = {
   async get(key: string) {
-    if (!resolvedStoragePromise) {
-      resolvedStoragePromise = resolvePersistentStorageAdapter();
-    }
-    return (await resolvedStoragePromise).get(key);
+    return (await storageAdapter()).get(key);
   },
   async set(key: string, value: string) {
-    if (!resolvedStoragePromise) {
-      resolvedStoragePromise = resolvePersistentStorageAdapter();
-    }
-    await (await resolvedStoragePromise).set(key, value);
+    await (await storageAdapter()).set(key, value);
   },
   async remove(key: string) {
-    if (!resolvedStoragePromise) {
-      resolvedStoragePromise = resolvePersistentStorageAdapter();
-    }
-    await (await resolvedStoragePromise).remove(key);
+    await (await storageAdapter()).remove(key);
   },
 };
 
@@ -386,13 +377,24 @@ export function useCachedData<T>(
   } = options;
   const { connected } = useNetworkStatus();
 
-  const [data, setData] = useState<T | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [snapshot, setSnapshot] = useState<{ key: string; data: T } | null>(null);
+  const data = snapshot?.key === cacheKey ? snapshot.data : null;
+  const setData = useCallback((value: T) => setSnapshot({ key: cacheKey, data: value }), [cacheKey]);
+  const [loading, setLoading] = useState(enabled);
   const [error, setError] = useState<Error | null>(null);
   const [isStale, setIsStale] = useState(false);
   const [updatedAt, setUpdatedAt] = useState<number | null>(null);
   const dataRef = useRef<T | null>(null);
   const requestGenerationRef = useRef(0);
+  const stateKeyRef = useRef(cacheKey);
+
+  useEffect(() => {
+    stateKeyRef.current = cacheKey;
+    dataRef.current = null;
+    setError(null);
+    setIsStale(false);
+    setUpdatedAt(null);
+  }, [cacheKey]);
 
   useEffect(() => {
     dataRef.current = data;
@@ -418,6 +420,7 @@ export function useCachedData<T>(
 
     try {
       const cached = await getCachedData();
+      if (generation !== requestGenerationRef.current) return;
       const shouldShowLoading = cached === null && dataRef.current === null;
 
       setLoading(shouldShowLoading);
@@ -463,7 +466,7 @@ export function useCachedData<T>(
     } finally {
       if (generation === requestGenerationRef.current) setLoading(false);
     }
-  }, [cacheKey, connected, fetchFn, getCachedData, refreshOnMount]);
+  }, [cacheKey, connected, fetchFn, getCachedData, refreshOnMount, setData]);
 
   useEffect(() => {
     if (!enabled) {
@@ -479,11 +482,11 @@ export function useCachedData<T>(
 
   return {
     data,
-    loading,
-    error,
+    loading: stateKeyRef.current === cacheKey ? loading : enabled,
+    error: stateKeyRef.current === cacheKey ? error : null,
     isOffline: !connected,
-    isStale,
-    updatedAt,
+    isStale: stateKeyRef.current === cacheKey && isStale,
+    updatedAt: stateKeyRef.current === cacheKey ? updatedAt : null,
     refetch: fetchData,
   };
 }

@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, develop]
   pull_request:
-    branches: [main]
+    branches: [main, develop]
 
 permissions:
   contents: read
@@ -20,7 +20,7 @@ env:
 jobs:
   security:
     name: Security
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -86,7 +86,7 @@ jobs:
 
   test:
     name: Test
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -97,9 +97,19 @@ jobs:
           cache: npm
       - name: Use pinned npm
         run: npm install --global npm@$NPM_VERSION
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.13.11'
       - run: npm ci --include=dev
       - run: npm run toolchain:verify
+      - name: Verify local F1 driver and constructor media
+        run: npm run media:check
+      - name: Verify official circuit map library
+        run: npm run circuits:check
       - run: npm run test:coverage
+      - name: Synchronize UI font subsets for current copy
+        run: npm run fonts:sync
+      - run: npm run fonts:verify
       - name: Upload coverage report
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
@@ -110,7 +120,7 @@ jobs:
 
   build:
     name: Build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: [security, lint, type-check, test]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -122,6 +132,9 @@ jobs:
           cache: npm
       - name: Use pinned npm
         run: npm install --global npm@$NPM_VERSION
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.13.11'
       - name: Install dependencies
         run: npm ci --include=dev
       - name: Verify Lighthouse assertions
@@ -150,8 +163,13 @@ jobs:
 
   browser-qa:
     name: Browser QA
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: [security, lint, type-check, test]
+    env:
+      # Public test placeholders; auth/data requests are intercepted by Playwright.
+      VITE_SUPABASE_URL: https://example.supabase.co
+      VITE_SUPABASE_ANON_KEY: test-only-public-key-for-browser-qa
+      VITE_TURNSTILE_SITE_KEY: 1x00000000000000000000AA
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -162,9 +180,12 @@ jobs:
           cache: npm
       - name: Use pinned npm
         run: npm install --global npm@$NPM_VERSION
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.13.11'
       - run: npm ci --include=dev
-      - name: Install Chromium
-        run: npx playwright install --with-deps chromium
+      - name: Install release browser matrix
+        run: npx playwright install --with-deps chromium firefox webkit
       - name: Build production bundle
         run: npm run build
       - name: Run desktop and mobile route smoke tests

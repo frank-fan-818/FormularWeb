@@ -1,15 +1,18 @@
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
-import { Button, Card, Spin, Tag } from 'antd';
+import { Button, Card, Tag } from 'antd';
 import { ArrowLeftOutlined, CalendarOutlined, CarOutlined, FlagOutlined, TrophyOutlined } from '@ant-design/icons';
-import { Helmet } from 'react-helmet-async';
+import DocumentHead from '@/components/DocumentHead';
 import CircuitImage from '@/components/circuits/CircuitImage';
+import { getCircuitDetailedMap } from '@/data/circuitDetailedMaps';
 import { useCircuitDetailData } from '@/hooks';
 import { useAppStore } from '@/store';
 import type { Circuit, CircuitRouteState, Race } from '@/types';
-import { formatRaceDateTimeFull } from '@/utils/raceSchedule';
+import { useRaceSchedule } from '@/hooks/useRaceSchedule';
 import { formatCircuitDirection, getCircuitEnhancement } from '@/utils/circuitEnhancements';
+import { hasCircuitValue } from '@/utils/circuitValues';
 import ProductMasthead from '@/components/product/ProductMasthead';
 import ProductSectionHeader from '@/components/product/ProductSectionHeader';
+import { TimingBeacon } from '@/components/loading/TimingBeacon';
 import './CircuitDetail.css';
 
 const TEXT = {
@@ -54,7 +57,7 @@ function getCircuitRouteState(value: unknown): CircuitRouteState | null {
 }
 
 function hasDisplayValue(value: unknown): boolean {
-  return value !== null && value !== undefined && String(value).trim() !== '' && String(value).trim() !== '-';
+  return hasCircuitValue(value);
 }
 
 function formatStatValue(value: unknown, suffix = '', isLoading = false): string {
@@ -72,6 +75,7 @@ function formatStatValue(value: unknown, suffix = '', isLoading = false): string
 const CircuitDetail = () => {
   const { circuitId } = useParams<{ circuitId: string }>();
   const navigate = useNavigate();
+  const { formatRaceDateTimeFull } = useRaceSchedule();
   const location = useLocation();
   const { currentSeason } = useAppStore();
   const {
@@ -85,13 +89,9 @@ const CircuitDetail = () => {
   if (loading) {
     return (
       <div className="circuit-detail-container">
-        <Helmet>
-          <title>&#x8d5b;&#x9053;&#x8be6;&#x60c5; &#8212; F1 Dashboard</title>
-          <meta name="description" content="F1&#x8d5b;&#x9053;&#x8be6;&#x60c5;, &#x8d5b;&#x9053;&#x957f;&#x5ea6;&#x3001;&#x5f2f;&#x9053;&#x6570;&#x91cf;&#x3001;&#x5386;&#x53f2;&#x6570;&#x636e;&#x7b49;" />
-        </Helmet>
+        <DocumentHead title="赛道详情 — F1 Dashboard" description="F1赛道详情，赛道长度、弯道数量、历史数据等" />
         <div className="loading-container">
-          <Spin size="large" />
-          <div style={{ marginTop: 12 }}>{TEXT.loading}</div>
+          <TimingBeacon variant="page" label="Loading circuit profile" detail="Layout · engineering data · race history" />
         </div>
       </div>
     );
@@ -100,32 +100,30 @@ const CircuitDetail = () => {
   if (!circuit) {
     return (
       <div className="circuit-detail-container">
-        <Helmet>
-          <title>&#x8d5b;&#x9053;&#x8be6;&#x60c5; &#8212; F1 Dashboard</title>
-          <meta name="description" content="F1&#x8d5b;&#x9053;&#x8be6;&#x60c5;, &#x8d5b;&#x9053;&#x957f;&#x5ea6;&#x3001;&#x5f2f;&#x9053;&#x6570;&#x91cf;&#x3001;&#x5386;&#x53f2;&#x6570;&#x636e;&#x7b49;" />
-        </Helmet>
+        <DocumentHead title="赛道详情 — F1 Dashboard" description="F1赛道详情，赛道长度、弯道数量、历史数据等" />
         <div className="loading-container">{TEXT.unavailable}</div>
       </div>
     );
   }
 
   const enhancement = getCircuitEnhancement(circuit.circuitId);
+  const detailedMap = getCircuitDetailedMap(circuit.circuitId);
   const leftRightTurns = enhancement.leftTurns !== undefined && enhancement.rightTurns !== undefined
     ? `${enhancement.leftTurns}L / ${enhancement.rightTurns}R`
-    : TEXT.pendingData;
+    : null;
   const elevation = enhancement.elevationChangeM !== undefined
     ? `${enhancement.elevationChangeM} m`
-    : TEXT.pendingData;
+    : enhancement.elevationDescription || null;
   const currentSeasonRace = circuitRaces[0] as CircuitRaceWithMetadata | undefined;
   const waitingForDetails = detailsLoading && !circuitDetails;
   const direction = waitingForDetails ? TEXT.loadingStat : formatCircuitDirection(circuitDetails?.direction);
 
   return (
     <div className="circuit-detail-container circuit-engineering-page">
-      <Helmet>
-        <title>{circuit?.circuitName ? `${circuit.circuitName} \u2014 F1 Dashboard` : '\u8d5b\u9053\u8be6\u60c5 \u2014 F1 Dashboard'}</title>
-        <meta name="description" content={`${circuit?.circuitName || ''} F1\u8d5b\u9053\u8be6\u60c5, \u8d5b\u9053\u957f\u5ea6\u3001\u5f2f\u9053\u6570\u91cf\u3001\u5386\u53f2\u6570\u636e\u7b49`} />
-      </Helmet>
+      <DocumentHead
+        title={circuit?.circuitName ? `${circuit.circuitName} — F1 Dashboard` : '赛道详情 — F1 Dashboard'}
+        description={`${circuit?.circuitName || ''} F1赛道详情，赛道长度、弯道数量、历史数据等`}
+      />
       <Button
         icon={<ArrowLeftOutlined />}
         onClick={() => navigate(-1)}
@@ -135,49 +133,24 @@ const CircuitDetail = () => {
       </Button>
 
       <ProductMasthead
-        index="05"
-        eyebrow={`${currentSeason} / TRACK DOSSIER`}
-        title={<>{circuit.circuitName}</>}
-        description={`${circuit.Location.locality}, ${circuit.Location.country}。从赛道几何、方向与落差开始，理解这里为什么会形成独特的排位赛和正赛节奏。`}
-        accent="var(--race-control-apex)"
-        aside={(
-          <div className="circuit-command-map">
-            <CircuitImage alt={circuit.circuitName} circuitId={circuit.circuitId} className="circuit-image" showSectors />
-            <div className="sector-legend" aria-label="Sector">
-              <span><i className="sector-dot sector-dot-1" />S1</span>
-              <span><i className="sector-dot sector-dot-2" />S2</span>
-              <span><i className="sector-dot sector-dot-3" />S3</span>
-            </div>
-          </div>
-        )}
-        metrics={[
-          { label: TEXT.length, value: formatStatValue(circuitDetails?.length, ' km', waitingForDetails), accent: 'var(--race-control-apex)' },
-          { label: TEXT.turns, value: formatStatValue(circuitDetails?.turns, '', waitingForDetails) },
-          { label: TEXT.direction, value: direction },
-          { label: TEXT.raceCount, value: formatStatValue(circuitDetails?.total_races, '', waitingForDetails), detail: `${TEXT.firstRace} ${formatStatValue(circuitDetails?.first_race, '', waitingForDetails)}` },
-        ]}
+        title={circuit.circuitName}
+        className="circuit-profile-heading"
+        description={[circuit.Location.locality, circuit.Location.country].filter(Boolean).join(' · ')}
       />
 
-      <h1 className="page-title"><span>{circuit.circuitName}</span></h1>
-      <p className="page-subtitle">{circuit.Location.locality}, {circuit.Location.country}</p>
-
-      <ProductSectionHeader index="01" eyebrow="TECHNICAL SHEET" title="赛道工程参数" description="几何结构与比赛距离是理解赛道特征的第一层证据。" />
+      <ProductSectionHeader title="赛道布局与参数" />
       <div className="content-grid">
-        <Card className="circuit-image-card">
-          <div className="circuit-image-wrapper">
+        <figure className="circuit-layout-panel" aria-label="赛道布局">
+          <div className="circuit-layout-heading"><h2>赛道布局</h2><span>{detailedMap?.year ? `${detailedMap.year} CIRCUIT MAP` : 'CIRCUIT MAP'}</span></div>
+          <div className="circuit-layout-canvas">
             <CircuitImage
               alt={circuit.circuitName}
               circuitId={circuit.circuitId}
               className="circuit-image"
-              showSectors
+              variant="technical"
             />
-            <div className="sector-legend" aria-label="Sector">
-              <span><i className="sector-dot sector-dot-1" />S1</span>
-              <span><i className="sector-dot sector-dot-2" />S2</span>
-              <span><i className="sector-dot sector-dot-3" />S3</span>
-            </div>
           </div>
-        </Card>
+        </figure>
 
         <div className="stats-grid">
           <Card className="stat-card">
@@ -198,14 +171,14 @@ const CircuitDetail = () => {
             </div>
           </Card>
 
-          <Card className="stat-card">
+          {leftRightTurns && <Card className="stat-card">
             <div className="stat-label">
               <FlagOutlined /> {TEXT.leftRightTurns}
             </div>
             <div className="stat-value">
               {leftRightTurns}
             </div>
-          </Card>
+          </Card>}
 
           <Card className="stat-card">
             <div className="stat-label">
@@ -225,14 +198,14 @@ const CircuitDetail = () => {
             </div>
           </Card>
 
-          <Card className="stat-card">
+          {elevation && <Card className="stat-card">
             <div className="stat-label">
               <FlagOutlined /> {TEXT.elevation}
             </div>
             <div className="stat-value">
               {elevation}
             </div>
-          </Card>
+          </Card>}
 
           <Card className="stat-card">
             <div className="stat-label">

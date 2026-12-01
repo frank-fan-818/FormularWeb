@@ -1,4 +1,4 @@
-import { useTranslation } from 'react-i18next';
+import { useTranslation } from '@/i18n';
 import {
   Card, Segmented, Select, Switch, Typography, Space, Divider,
 } from 'antd';
@@ -10,8 +10,10 @@ import {
 } from '@ant-design/icons';
 import { useAppStore } from '@/store';
 import { useSeasons } from '@/hooks';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { version } from '../../package.json';
 import type { ThemeMode } from '@/store';
+import { TIME_ZONE_OPTIONS } from '@/utils/timeZone';
 import ProductMasthead from '@/components/product/ProductMasthead';
 import './Settings.css';
 
@@ -19,8 +21,9 @@ const { Text, Link } = Typography;
 
 const Settings = () => {
   const { t, i18n } = useTranslation();
-  const { theme, setTheme, currentSeason, setCurrentSeason } = useAppStore();
+  const { theme, setTheme, currentSeason, setCurrentSeason, timeZoneOffsetMinutes, setTimeZoneOffsetMinutes } = useAppStore();
   const { seasons } = useSeasons();
+  const popupTransition = useReducedMotion() ? '' : undefined;
 
   const themeOptions: Array<{ label: string; value: ThemeMode }> = [
     { label: t('settingsSystem'), value: 'system' },
@@ -41,11 +44,8 @@ const Settings = () => {
   return (
     <div className="page-container settings-page">
       <ProductMasthead
-        index="06"
         tone="utility"
-        eyebrow="PREFERENCES / LOCAL"
         title="CONTROL SETTINGS"
-        description="调整界面、语言与默认赛季。所有选项都围绕更快进入你最常查看的数据上下文。"
         metrics={[
           { label: '\u5f53\u524d\u8d5b\u5b63', value: currentSeason },
           { label: '\u754c\u9762\u4e3b\u9898', value: theme.toUpperCase() },
@@ -89,12 +89,29 @@ const Settings = () => {
               <Text strong>{t('settingsLanguage')}</Text>
             </div>
             <Select
+              aria-label={t('settingsLanguage')}
+              transitionName={popupTransition}
               value={i18n.language}
               onChange={(lang) => {
-                i18n.changeLanguage(lang);
-                localStorage.setItem('i18nextLng', lang);
+                void i18n.changeLanguage(lang);
               }}
               options={languageOptions}
+              style={{ width: 160 }}
+            />
+          </div>
+          <Divider />
+          <div className="setting-row">
+            <div className="setting-label">
+              <Text strong>{t('settingsTimeZone')}</Text>
+            </div>
+            <Select
+              aria-label={t('settingsTimeZone')}
+              transitionName={popupTransition}
+              showSearch
+              optionFilterProp="label"
+              value={timeZoneOffsetMinutes}
+              onChange={setTimeZoneOffsetMinutes}
+              options={TIME_ZONE_OPTIONS}
               style={{ width: 160 }}
             />
           </div>
@@ -114,6 +131,8 @@ const Settings = () => {
               <Text strong>{t('settingsDefaultSeason')}</Text>
             </div>
             <Select
+              aria-label={t('settingsDefaultSeason')}
+              transitionName={popupTransition}
               value={currentSeason}
               onChange={setCurrentSeason}
               options={seasonOptions}

@@ -2,12 +2,17 @@ import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Button, Card, Col, Row } from 'antd';
 import { ArrowLeftOutlined, FlagOutlined, TeamOutlined, TrophyOutlined } from '@ant-design/icons';
-import { Helmet } from 'react-helmet-async';
+import DocumentHead from '@/components/DocumentHead';
+import { TimingBeacon, ChartLoadingBeacon } from '@/components/loading/TimingBeacon';
 import type { TooltipComponentFormatterCallbackParams } from 'echarts';
 import { constructorApi, seasonApi } from '@/api/ergast';
 import { historyProfilesApi } from '@/api/historyProfiles';
 import { supabaseApi } from '@/api/supabase';
-import { useSeasonData } from '@/hooks';
+import { useConstructorStandingsCached } from '@/hooks';
+import { usePointsComparison } from '@/hooks/usePointsComparison';
+import { PointsComparisonButton, PointsComparisonControls } from '@/components/charts/PointsComparisonControls';
+import { getComparisonChartOption } from '@/utils/pointsComparison';
+import { formatShortRaceName } from '@/utils/raceDisplayName';
 import { useAppStore } from '@/store';
 import type {
   HistoryCareerSummary,
@@ -16,7 +21,7 @@ import type {
   SupabaseConstructorDetailRow,
 } from '@/types';
 import { getTeamColor } from '@/utils/teamColors';
-import { ConstructorLogo } from '@/utils/constructorLogos';
+import { ConstructorProfileHero } from '@/components/constructors/ConstructorProfileHero';
 import ProductSectionHeader from '@/components/product/ProductSectionHeader';
 import { escapeHtml, getFirstTooltipParam } from '@/utils/chartTooltip';
 import './ConstructorDetail.css';
@@ -60,7 +65,9 @@ const TEXT = {
   chartLoading: '\u6b63\u5728\u52a0\u8f7d\u56fe\u8868...',
 };
 
-const LazyEChartsPanel = lazy(() => import('@/components/charts/EChartsPanel'));
+const loadEChartsPanel = () => import('@/components/charts/EChartsPanel');
+const LazyEChartsPanel = lazy(loadEChartsPanel);
+void loadEChartsPanel().catch(() => undefined);
 const EMPTY_CAREER_STATS: HistoryCareerSummary = {
   raceCount: 0,
   poleCount: 0,
@@ -89,7 +96,7 @@ const ConstructorDetail = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const { currentSeason } = useAppStore();
-  const { constructorStandings, loading: seasonLoading } = useSeasonData(currentSeason);
+  const { constructorStandings, loading: seasonLoading } = useConstructorStandingsCached(currentSeason);
   const showHistoryOverview = location.pathname.startsWith('/history/constructors/');
 
   const [constructor, setConstructor] = useState<ConstructorProfile | null>(null);
@@ -107,6 +114,11 @@ const ConstructorDetail = () => {
   const touchStartRef = useRef<{ distance: number; scale: number } | null>(null);
 
   const currentStanding = constructorStandings.find((item) => item.Constructor.constructorId === constructorId) || null;
+  const comparison = usePointsComparison('constructor', currentSeason, constructorId || '',
+    constructorStandings.map(standing => ({
+      id: standing.Constructor.constructorId, name: standing.Constructor.name,
+      color: getTeamColor(standing.Constructor.constructorId),
+    })));
 
   const getTouchDistance = (touches: React.TouchList): number => {
     return Math.hypot(
@@ -136,7 +148,7 @@ const ConstructorDetail = () => {
   }, []);
 
   useEffect(() => {
-    if (seasonRaceResults.length === 0) {
+    if (seasonRaceResults.length === 0 && !comparison.data) {
       setChartEnabled(false);
       return;
     }
@@ -146,7 +158,7 @@ const ConstructorDetail = () => {
     }, 0);
 
     return () => window.clearTimeout(timer);
-  }, [seasonRaceResults.length]);
+  }, [seasonRaceResults.length, comparison.data]);
 
   useEffect(() => {
     const updateChartHeight = () => {
@@ -186,10 +198,38 @@ const ConstructorDetail = () => {
       setConstructor(null);
     }
 
-    const loadPrimaryData = async () => {
-      const constructorInfo = await Promise.allSettled([
-        supabaseApi.constructors.getById(constructorId),
+    const constructorInfoPromise = supabaseApi.constructors.getById(constructorId);
+    const raceResultsPromise = constructorApi.getConstructorSeasonRaceResults(constructorId, currentSeason);
+    const sprintResultsPromise = seasonApi.getSeasonSprintResults(currentSeason);
+    void constructorInfoPromise.catch(() => undefined);
+    void raceResultsPromise.catch(() => undefined);
+    void sprintResultsPromise.catch(() => undefined);
+
+    const loadSeasonResults = async () => {
+      const [raceResults, sprintResults] = await Promise.allSettled([
+        raceResultsPromise,
+        sprintResultsPromise,
       ]);
+
+      if (cancelled) return;
+
+      setSeasonRaceResults(
+        raceResults.status === 'fulfilled'
+          ? [...raceResults.value].sort(
+              (left, right) => parseInt(left.round, 10) - parseInt(right.round, 10),
+            )
+          : [],
+      );
+      setSeasonSprintResults(
+        sprintResults.status === 'fulfilled' ? sprintResults.value : [],
+      );
+      setSeasonResultsLoading(false);
+    };
+
+    void loadSeasonResults();
+
+    const loadPrimaryData = async () => {
+      const constructorInfo = await Promise.allSettled([constructorInfoPromise]);
 
       if (cancelled) {
         return;
@@ -214,34 +254,11 @@ const ConstructorDetail = () => {
 
       setConstructor(baseConstructor);
       setLoading(false);
-
-      const [raceResults, sprintResults] = await Promise.allSettled([
-        constructorApi.getConstructorSeasonRaceResults(constructorId, currentSeason),
-        seasonApi.getSeasonSprintResults(currentSeason),
-      ]);
-
-      if (!cancelled) {
-        if (raceResults.status === 'fulfilled') {
-          setSeasonRaceResults(
-            raceResults.value.sort(
-              (left, right) => parseInt(left.round, 10) - parseInt(right.round, 10),
-            ),
-          );
-        } else {
-          setSeasonRaceResults([]);
-        }
-
-        setSeasonSprintResults(
-          sprintResults.status === 'fulfilled' ? sprintResults.value : [],
-        );
-        setSeasonResultsLoading(false);
-      }
     };
 
     void loadPrimaryData().catch(() => {
       if (!cancelled) {
         setLoading(false);
-        setSeasonResultsLoading(false);
       }
     });
 
@@ -312,7 +329,7 @@ const ConstructorDetail = () => {
     });
 
     seasonRaceResults.forEach((race) => {
-      raceNames.push(race.raceName.replace(' Grand Prix', ''));
+      raceNames.push(formatShortRaceName(race));
       let raceTotalPoints = 0;
 
       if (race.Results && race.Results.length > 0) {
@@ -336,7 +353,7 @@ const ConstructorDetail = () => {
       cumulativePointsArr[cumulativePointsArr.length - 1] = totalPoints;
     }
 
-    return {
+    const option = {
       backgroundColor: 'transparent',
       tooltip: {
         trigger: 'axis',
@@ -486,15 +503,15 @@ const ConstructorDetail = () => {
       animationDuration: 1500,
       animationEasing: 'cubicOut',
     };
+    return comparison.data && comparison.own && comparison.opponent
+      ? getComparisonChartOption(option, comparison.data, comparison.own, comparison.opponent)
+      : option;
   };
 
   if (!constructor && !loading && !seasonLoading) {
     return (
       <div className="constructor-detail-container">
-        <Helmet>
-          <title>&#x8f66;&#x961f;&#x8be6;&#x60c5; &#8212; F1 Dashboard</title>
-          <meta name="description" content="F1&#x8f66;&#x961f;&#x8be6;&#x60c5;, &#x8d5b;&#x5b63;&#x6570;&#x636e;&#x3001;&#x5386;&#x53f2;&#x7edf;&#x8ba1;&#x548c;&#x79ef;&#x5206;&#x8d70;&#x52bf;" />
-        </Helmet>
+        <DocumentHead title="车队详情 — F1 Dashboard" description="F1车队详情，赛季数据、历史统计和积分走势" />
         <Button icon={<ArrowLeftOutlined />} onClick={() => navigate(-1)} className="back-button">
           {TEXT.back}
         </Button>
@@ -507,34 +524,21 @@ const ConstructorDetail = () => {
 
   return (
     <div className="constructor-detail-container">
-      <Helmet>
-        <title>{constructor?.name ? `${constructor.name} \u2014 F1 Dashboard` : '\u8f66\u961f\u8be6\u60c5 \u2014 F1 Dashboard'}</title>
-        <meta name="description" content={`${constructor?.name || ''} F1\u8f66\u961f\u8be6\u60c5, \u8d5b\u5b63\u6570\u636e\u3001\u5386\u53f2\u7edf\u8ba1\u548c\u79ef\u5206\u8d70\u52bf`} />
-      </Helmet>
+      <DocumentHead
+        title={constructor?.name ? `${constructor.name} — F1 Dashboard` : '车队详情 — F1 Dashboard'}
+        description={`${constructor?.name || ''} F1车队详情，赛季数据、历史统计和积分走势`}
+      />
       <Button icon={<ArrowLeftOutlined />} onClick={() => navigate(-1)} className="back-button">
         {TEXT.back}
       </Button>
 
-      <Card loading={!constructor && (seasonLoading || loading)} className="constructor-profile-shell">
-        <section className="constructor-profile-hero" style={{ borderTopColor: teamColor }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 16, flex: 1 }}>
-            <ConstructorLogo constructorId={constructorId || ''} size={96} />
-            <div className="constructor-profile-copy">
-              <div className="constructor-profile-kicker">
-                <span className="constructor-profile-swatch" style={{ backgroundColor: teamColor }} />
-                <span>{constructor?.nationality || '-'}</span>
-              </div>
-              <h1 className="constructor-profile-name">{constructor?.name || '-'}</h1>
-              <div className="constructor-profile-tags">
-                <span>{currentSeason}</span>
-                <span>{TEXT.seasonKeyStats}</span>
-              </div>
-            </div>
-          </div>
-          <div className="constructor-profile-rank" style={{ color: teamColor }}>
-            {currentStanding?.position ? `P${currentStanding.position}` : '--'}
-          </div>
-        </section>
+      {!constructor && (seasonLoading || loading) ? (
+        <Card className="constructor-profile-loading-card"><TimingBeacon label="正在加载车队资料" /></Card>
+      ) : (
+      <div className="constructor-profile-shell">
+        {constructor ? <ConstructorProfileHero key={constructor.constructorId}
+          constructorId={constructor.constructorId} name={constructor.name}
+          nationality={constructor.nationality} season={currentSeason} rank={currentStanding?.position} /> : null}
 
         <div className="constructor-current-stat-grid">
           <Card className="constructor-current-stat-card">
@@ -564,13 +568,12 @@ const ConstructorDetail = () => {
         </div>
 
         <ProductSectionHeader
-          index="01"
-          eyebrow={`${currentSeason} / TEAM FORM`}
           title={TEXT.pointsTrend}
-          description="用分站积分轨迹判断车队竞争力是在上升、持平还是回落。"
         />
         <Card
           title={`${currentSeason} ${TEXT.pointsTrend}`}
+          className="season-points-card"
+          extra={<PointsComparisonButton comparison={comparison} />}
           style={{ marginBottom: 24, borderRadius: 12, overflow: 'hidden' }}
           styles={{
             header: {
@@ -582,9 +585,11 @@ const ConstructorDetail = () => {
             body: { padding: isMobile ? 0 : 24 },
           }}
         >
-          {seasonRaceResults.length > 0 ? (
+          <PointsComparisonControls comparison={comparison} kind="constructor" />
+          {seasonRaceResults.length > 0 || comparison.data ? (
             <div
               className="chart-scroll-container"
+              aria-busy={comparison.loading}
               ref={chartContainerRef}
               onTouchStart={handleTouchStart}
               onTouchMove={handleTouchMove}
@@ -593,7 +598,7 @@ const ConstructorDetail = () => {
               <div
                 className="chart-scroll-content"
                 style={{
-                  width: isMobile ? Math.max(seasonRaceResults.length * 70 * chartScale, window.innerWidth) : '100%',
+                  width: isMobile ? Math.max((comparison.data?.rounds.length ?? seasonRaceResults.length) * 70 * chartScale, window.innerWidth) : '100%',
                   transform: isMobile ? 'scaleX(1)' : 'none',
                   transformOrigin: 'left center',
                 }}
@@ -601,29 +606,23 @@ const ConstructorDetail = () => {
                 {chartEnabled ? (
                   <Suspense
                     fallback={(
-                      <div style={{ textAlign: 'center', padding: 40, color: '#999' }}>
-                        {TEXT.chartLoading}
-                      </div>
+                      <ChartLoadingBeacon label={TEXT.chartLoading} />
                     )}
                   >
                     <LazyEChartsPanel
-                      chartKey={`${constructorId}-${currentSeason}-${seasonRaceResults.length}`}
+                      chartKey={`${constructorId}-${currentSeason}-${seasonRaceResults.length}-${comparison.data ? comparison.opponent?.id : ''}`}
                       option={getPointsChartOption()}
                       height={chartHeight}
-                      ariaLabel="车队本赛季各分站积分与累计积分趋势图。"
+                      ariaLabel={comparison.data ? `${comparison.own?.name} 与 ${comparison.opponent?.name} 本赛季逐站累计积分对比图。` : '车队本赛季各分站积分与累计积分趋势图。'}
                     />
                   </Suspense>
                 ) : (
-                  <div style={{ textAlign: 'center', padding: 40, color: '#999' }}>
-                    {TEXT.chartLoading}
-                  </div>
+                  <ChartLoadingBeacon label={TEXT.chartLoading} />
                 )}
               </div>
             </div>
           ) : seasonResultsLoading ? (
-            <div style={{ textAlign: 'center', padding: 40, color: '#999' }}>
-              {TEXT.chartLoading}
-            </div>
+            <ChartLoadingBeacon label={TEXT.chartLoading} />
           ) : (
             <div style={{ textAlign: 'center', padding: 40, color: '#999' }}>{TEXT.noTrendData}</div>
           )}
@@ -690,7 +689,8 @@ const ConstructorDetail = () => {
             </Col>
           </Row>
         </Card>
-      </Card>
+      </div>
+      )}
     </div>
   );
 };
