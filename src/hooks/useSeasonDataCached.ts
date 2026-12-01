@@ -47,11 +47,12 @@ export function useConstructorStandingsCached(season: string): ConstructorState 
   return { ...state, constructorStandings: state.data ?? [] };
 }
 
-export function useSeasonRacesCached(season: string): RaceState {
+export function useSeasonRacesCached(season: string, enabled = true): RaceState {
   const fetchData = useCallback(() => seasonApi.getSeasonRaces(season), [season]);
   const state = useCachedData(fetchData, {
     cacheKey: `season-races-${season}`,
     cacheDuration: getSeasonCacheDuration(season),
+    enabled,
   });
   return { ...state, races: state.data ?? [] };
 }

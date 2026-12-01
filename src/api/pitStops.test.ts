@@ -10,7 +10,9 @@ describe('pit stop API contract', () => {
     const fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => payload });
     vi.stubGlobal('fetch', fetch);
     expect((await getAwardData('2025', '', new AbortController().signal)).seasonFastest[0]).toEqual(fastest);
-    expect(fetch.mock.calls[0][1].cache).toBe('no-store');
+    expect(fetch.mock.calls[0][1].cache).toBeUndefined();
+    await getAwardData('2025', '', new AbortController().signal, true);
+    expect(fetch.mock.calls[1][1]).toMatchObject({ cache: 'reload', headers: { Pragma: 'no-cache' } });
     payload.seasonFastest = [{ ...fastest, duration: '0' }];
     await expect(getAwardData('2025', '', new AbortController().signal)).rejects.toThrow();
     delete payload.seasonFastest;

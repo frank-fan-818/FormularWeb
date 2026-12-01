@@ -36,24 +36,44 @@ test('pit stops support guest standings, deep links, precise timing and compact 
   page.on('requestfailed', req => { if (req.failure()?.errorText !== 'net::ERR_ABORTED') failures.push(req.url()); });
   await page.goto('/pit-stops?season=2025');
   await expect(page.getByRole('heading', { name: 'DHL Pit Stop Award' })).toBeVisible();
-  await expect(page.locator('.pit-table tbody tr')).toHaveCount(2);
-  await expect(page.locator('.pit-table tbody tr').first()).toContainText('559');
-  await expect(page.getByRole('button', { name: '赛季换胎积分', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await page.screenshot({ path: `artifacts/browser-qa/screenshots/pit-season-${info.project.name}.png`, fullPage: true });
-  await page.getByRole('button', { name: '赛季最快换胎', exact: true }).click();
+  const standings = page.locator('.pit-points-table');
+  await expect(standings).toHaveClass(/official-season-table/);
+  await expect(standings.locator('.official-season-row')).toHaveCount(2);
+  await expect(standings.locator('.official-season-row').first()).toContainText('559');
+  const views = page.getByRole('group', { name: '进站榜', exact: true });
+  await expect(views.getByRole('button', { name: '赛季换胎积分', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await page.screenshot({ path: `artifacts/browser-qa/screenshots/pit-season-${info.project.name}.png`, fullPage: true, animations: 'disabled' });
+  await views.getByRole('button', { name: '赛季最快换胎', exact: true }).click();
   await expect(page).toHaveURL(/view=fastest/);
-  await expect(page.locator('.pit-fastest-table tbody tr')).toHaveCount(3);
-  await expect(page.locator('.pit-fastest-table tbody tr').first()).toContainText('Oscar Piastri');
-  await expect(page.locator('.pit-fastest-table tbody tr').first()).toContainText('1.91 s');
-  await expect(page.locator('.pit-fastest-table tbody tr').nth(1)).toContainText('2.00 s');
-  await expect(page.locator('.pit-fastest-table tbody tr').nth(2).locator('td').first()).toHaveText('3');
+  const fastest = page.locator('.pit-fastest-table');
+  await expect(fastest).toHaveClass(/official-season-table/);
+  const fastestRows = fastest.locator('.official-season-row');
+  await expect(fastestRows).toHaveCount(3);
+  await expect(fastestRows.first()).toContainText('Oscar Piastri');
+  await expect(fastestRows.first()).toContainText('1.91 s');
+  await expect(fastestRows.nth(1)).toContainText('2.00 s');
+  await expect(fastestRows.nth(2).getByRole('cell').first()).toHaveText('P3');
   await expect(page.getByRole('combobox', { name: '分站赛事', exact: true })).toHaveCount(0);
-  const tabTops = await page.locator('.pit-view-tabs button').evaluateAll(buttons => buttons.map(button => button.getBoundingClientRect().top));
+  const tabs = views.getByRole('button');
+  await expect(tabs).toHaveCount(3);
+  const tabBoxes = await tabs.evaluateAll(elements => elements.map(element => {
+    const { top, width } = element.getBoundingClientRect();
+    return { top, width };
+  }));
+  const tabTops = tabBoxes.map(box => box.top);
   expect(Math.max(...tabTops) - Math.min(...tabTops)).toBeLessThanOrEqual(1);
+  if ((page.viewportSize()?.width ?? Infinity) <= 768) {
+    const tabWidths = tabBoxes.map(box => box.width);
+    const groupWidth = await views.evaluate(element => element.getBoundingClientRect().width);
+    expect(Math.max(...tabWidths) - Math.min(...tabWidths)).toBeLessThanOrEqual(1);
+    expect(tabWidths.reduce((sum, width) => sum + width, 0) / groupWidth).toBeGreaterThan(0.9);
+  }
   expect(await page.evaluate(() => document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
   await page.screenshot({ path: `artifacts/browser-qa/screenshots/pit-fastest-${info.project.name}.png`, fullPage: true, animations: 'disabled' });
-  await page.getByRole('button', { name: '单站最快进站' }).click();
-  await expect(page.locator('.pit-award-table')).toContainText('2.16 s');
+  await views.getByRole('button', { name: '单站最快进站', exact: true }).click();
+  const eventStandings = page.locator('.pit-award-table');
+  await expect(eventStandings).toHaveClass(/official-season-table/);
+  await expect(eventStandings.locator('.official-season-row')).toContainText('2.16 s');
   const eventSelect = page.getByRole('combobox', { name: '分站赛事', exact: true });
   if (await page.evaluate(() => CSS.supports('appearance', 'base-select'))) {
     await expect(eventSelect).toHaveCSS('appearance', 'base-select');
@@ -67,7 +87,7 @@ test('pit stops support guest standings, deep links, precise timing and compact 
   }
   await expect(page.locator('.pit-award-table .pit-driver-name')).toHaveText('Lewis Hamilton');
   await expect(page.locator('.pit-award-table .pit-driver img')).toHaveAttribute('src', /hamilton/);
-  await page.screenshot({ path: `artifacts/browser-qa/screenshots/pit-event-${info.project.name}.png`, fullPage: true });
+  await page.screenshot({ path: `artifacts/browser-qa/screenshots/pit-event-${info.project.name}.png`, fullPage: true, animations: 'disabled' });
   await page.getByRole('link', { name: '进站明细 →', exact: true }).click();
   const module = page.locator('.pit-module');
   await expect(module.locator('tbody tr')).toHaveCount(2);
@@ -107,7 +127,45 @@ test('season fastest supports direct links, season changes and an independent em
   await expect(page.getByText('暂无已发布数据', { exact: true })).toBeVisible();
   await expect(page.locator('.pit-fastest-table')).toHaveCount(0);
   await page.getByRole('button', { name: '赛季换胎积分', exact: true }).click();
-  await expect(page.locator('.pit-table')).toContainText('559');
+  await expect(page.locator('.pit-points-table')).toContainText('559');
+});
+
+test('season rankings skip the race calendar and event deep links render before it loads', async ({ page }) => {
+  let calendarCalls = 0;
+  let finishCalendar!: () => void;
+  const pendingCalendar = new Promise<void>(resolve => { finishCalendar = resolve; });
+  const awardRounds: Array<string | null> = [];
+  await page.route('**/f1-api/2025.json', async route => {
+    calendarCalls++;
+    await pendingCalendar;
+    await route.fallback();
+  });
+  await page.route('**/api/pit-stops?**', async route => {
+    awardRounds.push(new URL(route.request().url()).searchParams.get('round'));
+    await route.fallback();
+  });
+
+  try {
+    await page.goto('/pit-stops?season=2025');
+    await expect(page.getByRole('heading', { name: 'DHL Pit Stop Award' })).toBeVisible();
+    await expect(page.getByText('559', { exact: true })).toBeVisible();
+    expect(calendarCalls).toBe(0);
+    await page.getByRole('button', { name: '赛季最快换胎', exact: true }).click();
+    await expect(page.getByText('1.91 s', { exact: true })).toBeVisible();
+    expect(calendarCalls).toBe(0);
+    expect(awardRounds).toEqual([null]);
+
+    await page.goto('/pit-stops?season=2025&view=event&round=4');
+    await expect.poll(() => calendarCalls).toBe(1);
+    await expect(page.locator('.pit-award-table')).toContainText('2.16 s');
+    expect(awardRounds).toEqual([null, '4']);
+  } finally {
+    finishCalendar();
+  }
+
+  const racePicker = page.getByRole('combobox', { name: '分站赛事', exact: true });
+  await expect(racePicker).toBeEnabled();
+  await expect(racePicker).toHaveValue('4');
 });
 
 test('DHL standings, season fastest and event stops update while the page stays open', async ({ page }) => {
@@ -125,9 +183,9 @@ test('DHL standings, season fastest and event stops update while the page stays 
       seasonFastest: seasonFastest.map((row, i) => i === 0 ? { ...row, duration: overviewCalls > 2 ? '1.88' : overviewCalls > 1 ? '1.89' : '1.91' } : row) } });
   });
   await page.goto('/pit-stops?season=2025');
-  await expect(page.locator('.pit-table')).toContainText('559');
+  await expect(page.locator('.pit-points-table')).toContainText('559');
   await page.clock.runFor(300_000);
-  await expect(page.locator('.pit-table')).toContainText('584');
+  await expect(page.locator('.pit-points-table')).toContainText('584');
   await page.getByRole('button', { name: '赛季最快换胎', exact: true }).click();
   await expect(page.locator('.pit-fastest-table')).toContainText('1.89 s');
   await page.clock.runFor(300_000);
@@ -155,5 +213,29 @@ test('pit stops distinguish loading, empty data, and errors with retry', async (
   await expect(page.getByText('进站数据加载失败', { exact: true })).toBeVisible();
   await page.route('**/api/pit-stops?**', route => route.fulfill({ json: { ...award, season: '2024' } }));
   await page.getByRole('button', { name: '重试', exact: true }).click();
-  await expect(page.locator('.pit-table tbody tr')).toHaveCount(2);
+  await expect(page.locator('.pit-points-table .official-season-row')).toHaveCount(2);
+});
+
+test('a reload shows the saved DHL standings before a slow refresh completes', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-10-26T06:00:00Z'));
+  await page.goto('/pit-stops?season=2025');
+  await expect(page.locator('.pit-points-table')).toContainText('559');
+
+  let refreshStarted = false;
+  let finishRefresh!: () => void;
+  const pending = new Promise<void>(resolve => { finishRefresh = resolve; });
+  await page.route('**/api/pit-stops?**', async route => {
+    refreshStarted = true;
+    await pending;
+    await route.fulfill({ json: { ...award, standings: [{ rank: 1, team: 'Ferrari', points: 584 }] } });
+  });
+  await page.clock.setFixedTime(new Date('2026-10-26T06:06:00Z'));
+  try {
+    await page.reload();
+    await expect.poll(() => refreshStarted).toBe(true);
+    await expect(page.locator('.pit-points-table')).toContainText('559');
+  } finally {
+    finishRefresh();
+  }
+  await expect(page.locator('.pit-points-table')).toContainText('584');
 });

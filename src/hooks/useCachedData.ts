@@ -57,6 +57,14 @@ const memoryStorageAdapter: CacheStorageAdapter = {
   },
 };
 
+export function browserStorage(prefix: string): CacheStorageAdapter {
+  return {
+    async get(key) { return window.localStorage.getItem(prefix + key); },
+    async set(key, value) { window.localStorage.setItem(prefix + key, value); },
+    async remove(key) { window.localStorage.removeItem(prefix + key); },
+  };
+}
+
 function createBrowserStorageAdapter(): CacheStorageAdapter | null {
   if (typeof window === 'undefined') {
     return null;
@@ -68,17 +76,7 @@ function createBrowserStorageAdapter(): CacheStorageAdapter | null {
     storage.setItem(probeKey, '1');
     storage.removeItem(probeKey);
 
-    return {
-      async get(key: string) {
-        return storage.getItem(`${CACHE_KEY_PREFIX}${key}`);
-      },
-      async set(key: string, value: string) {
-        storage.setItem(`${CACHE_KEY_PREFIX}${key}`, value);
-      },
-      async remove(key: string) {
-        storage.removeItem(`${CACHE_KEY_PREFIX}${key}`);
-      },
-    };
+    return browserStorage(CACHE_KEY_PREFIX);
   } catch {
     return null;
   }
@@ -165,24 +163,17 @@ async function resolvePersistentStorageAdapter(): Promise<CacheStorageAdapter> {
   return memoryStorageAdapter;
 }
 
+const storageAdapter = () => resolvedStoragePromise ??= resolvePersistentStorageAdapter();
+
 const persistentStorage: CacheStorageAdapter = {
   async get(key: string) {
-    if (!resolvedStoragePromise) {
-      resolvedStoragePromise = resolvePersistentStorageAdapter();
-    }
-    return (await resolvedStoragePromise).get(key);
+    return (await storageAdapter()).get(key);
   },
   async set(key: string, value: string) {
-    if (!resolvedStoragePromise) {
-      resolvedStoragePromise = resolvePersistentStorageAdapter();
-    }
-    await (await resolvedStoragePromise).set(key, value);
+    await (await storageAdapter()).set(key, value);
   },
   async remove(key: string) {
-    if (!resolvedStoragePromise) {
-      resolvedStoragePromise = resolvePersistentStorageAdapter();
-    }
-    await (await resolvedStoragePromise).remove(key);
+    await (await storageAdapter()).remove(key);
   },
 };
 

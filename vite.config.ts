@@ -376,6 +376,7 @@ export default defineConfig({
             '/src/main.tsx',
             '/src/i18n.ts',
             '/src/components/auth/AccessGate.tsx',
+            '/src/components/DocumentHead.tsx',
             '/src/api/fastf1AnalyticsCache.ts',
             '/src/router/routeModules.ts',
             '/src/hooks/useAuthSession.ts',
@@ -390,6 +391,11 @@ export default defineConfig({
 
           if (/\/node_modules\/(?:react|react-dom|react-router|react-router-dom|scheduler|zustand)\//.test(normalizedId)) {
             return 'app-runtime'
+          }
+
+          // Load shared schedule and season helpers in a single request.
+          if (/\/src\/(?:hooks\/useRaceSchedule|utils\/(?:raceSchedule|dateTime|seasonSummary))\.ts$/.test(normalizedId)) {
+            return 'season-schedule'
           }
 
           if (!normalizedId.includes('node_modules')) {

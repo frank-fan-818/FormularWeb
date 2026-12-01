@@ -1,0 +1,111 @@
+.pit-page {
+  max-width: 1280px;
+  margin-inline: auto;
+  padding: var(--space-5);
+}
+
+.pit-page .product-masthead__title {
+  white-space: normal;
+}
+
+.pit-view-tabs {
+  display: flex;
+  gap: var(--space-8);
+}
+
+.pit-event-toolbar {
+  justify-content: space-between;
+}
+
+.pit-rankings {
+  --standings-columns: 84px minmax(0, 1.4fr) minmax(0, 1fr) 150px;
+  width: 100%;
+  color: var(--text-primary);
+}
+
+.pit-points-table {
+  --standings-columns: 84px minmax(0, 1fr) 150px;
+}
+
+.pit-rankings tbody {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.pit-rankings .official-season-head {
+  padding-inline-start: calc(var(--space-5) + 6px);
+  padding-inline-end: calc(var(--space-5) + 1px);
+}
+
+.pit-rankings th {
+  text-align: start;
+}
+
+.pit-rankings th.official-points-cell {
+  text-align: end;
+}
+
+.pit-rankings .official-season-row {
+  animation: none;
+}
+
+.pit-rankings .official-identity,
+.pit-rankings .pit-ranking-extra {
+  overflow-wrap: anywhere;
+}
+
+.pit-rankings .official-points-value {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.pit-ranking-extra {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.pit-ranking-mobile {
+  display: none;
+}
+
+.pit-ranking-mobile summary {
+  cursor: pointer;
+}
+
+.pit-source-link {
+  display: inline-block;
+  margin-top: var(--space-5);
+  font-size: var(--text-xs);
+}
+
+@media (max-width: 768px) {
+  .pit-page {
+    padding: var(--space-2);
+  }
+
+  .pit-page .product-masthead {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .pit-page .product-masthead__aside {
+    display: block;
+  }
+
+  .pit-view-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-1);
+  }
+
+  .pit-view-tabs .standings-tab {
+    padding-inline: var(--space-1);
+  }
+
+  .pit-rankings .pit-ranking-extra {
+    display: none;
+  }
+
+  .pit-ranking-mobile {
+    display: block;
+  }
+}

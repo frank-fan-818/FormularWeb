@@ -9,6 +9,7 @@ import { TimingBeacon } from '@/components/loading/TimingBeacon';
 import { buildSeasonSummary } from '@/utils/seasonSummary';
 import { formatLocalDateTime } from '@/utils/dateTime';
 import './Seasons.css';
+import '@/styles/standings.css';
 
 const TEXT = {
   drivers: '\u8f66\u624b',
