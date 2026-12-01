@@ -16,20 +16,23 @@ const raceSchema = z.object({
     lap: rank, stop: rank, laneDuration: seconds, stopDuration: seconds.nullable(), laneSource: z.string(), stopSource: z.string().nullable(),
   })),
 });
-async function request(kind: string, season: string, round: string, signal: AbortSignal): Promise<unknown> {
+async function request(kind: string, season: string, round: string, signal: AbortSignal, retry: boolean): Promise<unknown> {
   const query = new URLSearchParams({ kind, season });
   if (round) query.set('round', round);
-  const response = await fetch(`/api/pit-stops?${query}`, { cache: 'no-store', signal: AbortSignal.any([signal, AbortSignal.timeout(35_000)]) });
+  const response = await fetch(`/api/pit-stops?${query}`, {
+    signal: AbortSignal.any([signal, AbortSignal.timeout(35_000)]),
+    ...(retry ? { cache: 'reload', headers: { Pragma: 'no-cache' } } : {}),
+  });
   if (!response.ok) throw Error('Pit stop data unavailable');
   return response.json();
 }
-export async function getAwardData(season: string, round: string, signal: AbortSignal): Promise<AwardData> {
-  const data = awardSchema.parse(await request('award', season, round, signal));
+export async function getAwardData(season: string, round: string, signal: AbortSignal, retry = false): Promise<AwardData> {
+  const data = awardSchema.parse(await request('award', season, round, signal, retry));
   if (data.season !== season) throw Error('Season mismatch');
   return data;
 }
-export async function getRacePitData(season: string, round: string, signal: AbortSignal): Promise<RacePitData> {
-  const data = raceSchema.parse(await request('race', season, round, signal));
+export async function getRacePitData(season: string, round: string, signal: AbortSignal, retry = false): Promise<RacePitData> {
+  const data = raceSchema.parse(await request('race', season, round, signal, retry));
   if (data.season !== season) throw Error('Season mismatch');
   return data;
 }

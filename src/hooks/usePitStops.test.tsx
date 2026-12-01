@@ -1,6 +1,7 @@
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { usePitAward } from './usePitStops';
+import { preloadPitAward, usePitAward } from './usePitStops';
+import { clearCachedDataForTests } from './useCachedData';
 import type { AwardData } from '@/types/pitStops';
 
 const api = vi.hoisted(() => ({ award: vi.fn(), race: vi.fn() }));
@@ -18,10 +19,32 @@ describe('DHL automatic refresh', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime('2026-10-26T06:00:00Z');
-    browser = new EventTarget(); page = Object.assign(new EventTarget(), { visibilityState: 'visible' }); network = { onLine: true };
+    const storage = new Map<string, string>();
+    browser = Object.assign(new EventTarget(), { localStorage: {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    } });
+    page = Object.assign(new EventTarget(), { visibilityState: 'visible' }); network = { onLine: true };
     vi.stubGlobal('window', browser); vi.stubGlobal('document', page); vi.stubGlobal('navigator', network);
   });
-  afterEach(() => { act(() => renderer?.unmount()); vi.useRealTimers(); vi.unstubAllGlobals(); vi.resetAllMocks(); });
+  afterEach(() => { act(() => renderer?.unmount()); clearCachedDataForTests(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.resetAllMocks(); });
+
+  it('shares navigation preloading with the page and skips another request while cached', async () => {
+    let release!: (data: AwardData) => void;
+    api.award.mockReturnValueOnce(new Promise<AwardData>(resolve => { release = resolve; }));
+    await act(async () => {
+      preloadPitAward('2026');
+      preloadPitAward('2026');
+      renderer = create(<Probe round="" />);
+    });
+    expect(api.award).toHaveBeenCalledOnce();
+    expect(latest.loading).toBe(true);
+    await act(async () => release(award(100)));
+    expect(latest.data?.standings[0].points).toBe(100);
+    preloadPitAward('2026');
+    expect(api.award).toHaveBeenCalledOnce();
+  });
 
   it('fetches newly published standings every five minutes while the page stays open', async () => {
     api.award.mockResolvedValueOnce(award(100)).mockResolvedValue(award(125));
@@ -29,6 +52,7 @@ describe('DHL automatic refresh', () => {
     expect(latest.data?.standings[0].points).toBe(100);
     await act(async () => { await vi.advanceTimersByTimeAsync(300_000); });
     expect(api.award).toHaveBeenCalledTimes(2);
+    expect(api.award.mock.calls.map(call => call[3])).toEqual([false, true]);
     expect(latest.data?.standings[0].points).toBe(125);
   });
 

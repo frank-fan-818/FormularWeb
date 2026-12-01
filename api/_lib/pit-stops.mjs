@@ -188,18 +188,42 @@ export function matchOpenSession(sessions, race, season) {
   return matches.length === 1 ? matches[0] : null;
 }
 
-let catalogCache;
-async function catalog(read = readRemote) {
-  if (read === readRemote && catalogCache && Date.now() - catalogCache.at < 60_000) return catalogCache.value;
-  const current = await read(DHL_SOURCE, false);
-  const year = Number(text(current.match(/<h2[^>]*>\s*20\d{2} Season\s*<\/h2>/)?.[0]).match(/20\d{2}/)?.[0]);
-  if (!year) throw Error('Missing DHL season');
-  const historical = await read(ARCHIVE, false);
-  const all = { ...discoverDhl(historical), ...discoverDhl(current, year) };
-  const value = Object.fromEntries(Object.entries(all).filter(([, entry]) => entry.overview && entry.event));
-  if (!Object.keys(value).length) throw Error('Missing DHL components');
-  if (read === readRemote) catalogCache = { at: Date.now(), value };
-  return value;
+const catalogCache = new Map();
+
+function readDhlCatalog(url, read) {
+  const load = async () => {
+    const html = await read(url, false);
+    const year = url === DHL_SOURCE
+      ? Number(text(html.match(/<h2[^>]*>\s*20\d{2} Season\s*<\/h2>/)?.[0]).match(/20\d{2}/)?.[0])
+      : undefined;
+    if (url === DHL_SOURCE && !year) throw Error('Missing DHL season');
+    return discoverDhl(html, year);
+  };
+  if (read !== readRemote) return load();
+
+  const saved = catalogCache.get(url);
+  if (saved && Date.now() < saved.expiresAt) return saved.result;
+
+  const result = load();
+  const entry = { result, expiresAt: Infinity };
+  catalogCache.set(url, entry);
+  const ttl = url === ARCHIVE ? 60 * 60_000 : 5 * 60_000;
+  void result.then(entries => {
+    if (Object.values(entries).some(value => value.overview && value.event)) entry.expiresAt = Date.now() + ttl;
+    else catalogCache.delete(url);
+  }, () => catalogCache.delete(url));
+  return result;
+}
+
+function prepareDhlOverview(catalog, season, read) {
+  return catalog.then(entries => {
+    const overview = entries[season]?.overview;
+    if (!overview) return null;
+    // The other catalogue can still change which component is authoritative.
+    // Keep this request's result handled even if the final lookup picks another.
+    const result = Promise.resolve().then(() => read(`${DHL}${overview}`)).then(raw => ({ raw }), error => ({ error }));
+    return { overview, result };
+  }, () => null);
 }
 
 async function raceDetails(season, round, read = readRemote) {
@@ -212,16 +236,28 @@ async function raceDetails(season, round, read = readRemote) {
 export async function loadPitData(kind, season, round, read = readRemote) {
   const updatedAt = new Date().toISOString();
   if (kind === 'award') {
-    const all = await catalog(read);
-    const seasons = Object.keys(all).map(Number).sort((a,b) => b-a);
+    const raceRequest = round ? raceDetails(season, round, read).then(race => ({ race }), error => ({ error })) : null;
+    const currentCatalog = readDhlCatalog(DHL_SOURCE, read);
+    const historicalCatalog = readDhlCatalog(ARCHIVE, read);
+    const preferredCatalog = Number(season) >= new Date(updatedAt).getUTCFullYear() ? currentCatalog : historicalCatalog;
+    const overviewRequest = round ? null : prepareDhlOverview(preferredCatalog, season, read);
+    const [current, historical] = await Promise.all([currentCatalog, historicalCatalog]);
+    const all = { ...historical, ...current };
+    const seasons = Object.keys(all).filter(year => all[year].overview && all[year].event).map(Number).sort((a,b) => b-a);
+    if (!seasons.length) throw Error('Missing DHL components');
     const entry = all[season];
     const base = { season, seasons, source: DHL_SOURCE, updatedAt, stale: false, seasonFastest: [] };
-    if (!entry) return { ...base, standings: [], stops: [], unavailable: true };
+    if (!entry?.overview || !entry.event) return { ...base, standings: [], stops: [], unavailable: true };
     if (!round) {
-      const raw = await read(`${DHL}${entry.overview}`);
+      const prepared = await overviewRequest;
+      const result = prepared?.overview === entry.overview ? await prepared.result : { raw: await read(`${DHL}${entry.overview}`) };
+      if ('error' in result) throw result.error;
+      const { raw } = result;
       return { ...base, standings: parseStandings(raw.data?.chart?.standings, raw.htmlList?.table), stops: [], seasonFastest: parseSeasonFastest(raw.data?.chart?.season_fastest, raw.htmlList?.table) };
     }
-    const race = await raceDetails(season, round, read);
+    const raceResult = await raceRequest;
+    if ('error' in raceResult) throw raceResult.error;
+    const { race } = raceResult;
     const event = race && matchEvent(entry.events, race);
     if (!event) return { ...base, standings: [], stops: [], unavailable: true };
     const raw = await read(`${DHL}${entry.event}?event=${event.id}`);
@@ -234,10 +270,13 @@ export async function loadPitData(kind, season, round, read = readRemote) {
     })) throw Error('DHL event mismatch');
     return { ...base, standings: [], stops: parseAwardStops(raw.data?.chart, raw.htmlList?.table), event: event.label };
   }
+  const laneRequest = getPitRecords(season, round, read).then(records => ({ records }), error => ({ error }));
   const race = await raceDetails(season, round, read);
   if (!race) return { season, records: [], updatedAt, stale: false };
+  const laneResult = await laneRequest;
+  if ('error' in laneResult) throw laneResult.error;
   const drivers = race.Results || [];
-  const lane = (await getPitRecords(season, round, read)).map(row => {
+  const lane = laneResult.records.map(row => {
     const result = drivers.find(item => item.Driver?.driverId === row.driverId);
     return { ...row, driverNumber: Number(result?.number || result?.Driver?.permanentNumber), driver: result ? `${result.Driver.givenName} ${result.Driver.familyName}` : row.driverId, code: result?.Driver?.code || '', team: result?.Constructor?.name || '', constructorId: result?.Constructor?.constructorId || '' };
   });

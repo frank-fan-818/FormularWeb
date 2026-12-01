@@ -13,11 +13,12 @@ export default function RacePitStops({ season, round, pending }: { season: strin
   const [driver, setDriver] = useState(''); const [team, setTeam] = useState(''); const [sort, setSort] = useState('lap');
   const records = data?.records || [];
   const { hash } = useLocation();
+  const waitingForData = loading && !records.length;
   useEffect(() => {
-    if (hash !== '#race-pit-title' || loading) return;
+    if (hash !== '#race-pit-title' || waitingForData) return;
     const frame = requestAnimationFrame(() => document.getElementById('race-pit-title')?.scrollIntoView({ block: 'start' }));
     return () => cancelAnimationFrame(frame);
-  }, [hash, loading]);
+  }, [hash, waitingForData]);
   const quickest = records.reduce<(typeof records)[number] | undefined>((best, row) =>
     row.stopDuration !== null && (!best || Number(row.stopDuration) < Number(best.stopDuration)) ? row : best, undefined);
   const activeSort = !quickest && sort === 'stop' ? 'lap' : sort;

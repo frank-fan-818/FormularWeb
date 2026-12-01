@@ -9,7 +9,7 @@ export function canPreloadRoutes(connection: NetworkInformation | undefined): bo
 }
 
 function canPrefetch(): boolean {
-  if (typeof navigator === 'undefined') return false;
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
   const connection = (navigator as Navigator & { connection?: NetworkInformation }).connection;
   return canPreloadRoutes(connection);
 }
@@ -54,7 +54,13 @@ export function getRoutePreloadKeys(pathname: string): RouteModuleKey[] {
 export function preloadRoute(pathname: string): void {
   if (!canPrefetch()) return;
   if (pathname.split(/[?#]/, 1)[0].replace(/\/+$/, '') === '/pit-stops') {
-    void import('@/pages/PitStops').catch(() => undefined);
+    const requests: Promise<unknown>[] = [import('@/pages/PitStops')];
+    if (pathname === '/pit-stops' && window.location.pathname.replace(/\/+$/, '') !== pathname) {
+      requests.push(Promise.all([import('@/hooks/usePitStops'), import('@/store')]).then(([pit, { useAppStore }]) => {
+        pit.preloadPitAward(useAppStore.getState().currentSeason);
+      }));
+    }
+    void Promise.all(requests).catch(() => undefined);
     return;
   }
   const requests = getRoutePreloadKeys(pathname).map((key) => routeModules[key]());

@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/zh-CN/
 
 ## [Unreleased]
 
+## [1.6.2] - 2026-12-01
+
+- Align all three DHL pit stop rankings with the season standings layout.
+- Load the season rankings without the calendar request. Direct race links can display rankings while the calendar loads.
+- Reuse DHL catalogue lookups and refresh cached rankings in place.
+- Update React Router and cross-spawn to patched versions.
+
 ## [1.4.0] - 2026-10-25
 
 ### Added

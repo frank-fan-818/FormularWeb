@@ -5,6 +5,12 @@ import handler, { createPitStopsHandler } from '../api/pit-stops.mjs';
 import { readFileSync } from 'node:fs';
 import { loadPitData } from '../api/_lib/pit-stops.mjs';
 
+function dhlCatalogHtml(year, id) {
+  return `<h2>${year} Season</h2>
+    <section data-type="pit_stop" data-statistic="event_info" data-url="/api/f1-award-element-data/3"></section>
+    <section data-type="pit_stop" data-statistic="season_overview" data-url="/api/f1-award-element-data/${id}"></section>`;
+}
+
 test('current DHL event response without event_id loads the selected Austin event', async () => {
   const fixture = JSON.parse(readFileSync(new URL('./fixtures/dhl-event-2026-austin.json', import.meta.url), 'utf8'));
   const html = '<h2>2026 Season</h2><section data-type="pit_stop" data-statistic="event_info" data-url="/api/f1-award-element-data/7373"><input value="1185"><label>Circuit of The Americas</label></section><section data-type="pit_stop" data-statistic="season_overview" data-url="/api/f1-award-element-data/7374"></section>';
@@ -24,6 +30,70 @@ test('current DHL event response without event_id loads the selected Austin even
     const value = await read(...args);
     return value === fixture ? { ...fixture, data: { ...fixture.data, chart: fixture.data.chart.map(row => ({ ...row, startTime: { date: '2026-05-03 15:00:00' } })) } } : value;
   }), /event mismatch/);
+});
+
+test('cold DHL event loading starts both catalogs and race metadata together', async () => {
+  const starts = [];
+  const responses = [];
+  const read = url => {
+    starts.push(url);
+    return new Promise(resolve => responses.push(resolve));
+  };
+  const request = loadPitData('award', '2026', '18', read);
+  const started = starts.length;
+  responses.forEach(resolve => resolve(''));
+  await assert.rejects(request, /Missing DHL season/);
+  assert.equal(started, 3);
+});
+
+test('cold season rankings start loading before the unrelated DHL catalogue finishes', async () => {
+  const currentYear = new Date().getUTCFullYear();
+  for (const season of [currentYear, currentYear - 1]) {
+    const rankingUrl = `/api/f1-award-element-data/${season === currentYear ? '1' : '2'}`;
+    let release;
+    const otherCatalogue = new Promise(resolve => { release = resolve; });
+    const callsBeforeCatalogue = [];
+    const read = async (url, json) => {
+      const path = new URL(url).pathname;
+      if (json === false) {
+        const archive = path.endsWith('/overview');
+        const catalogue = archive ? dhlCatalogHtml(currentYear - 1, 2) : dhlCatalogHtml(currentYear, 1);
+        if (archive === (season === currentYear)) await otherCatalogue;
+        return catalogue;
+      }
+      callsBeforeCatalogue.push(path);
+      return { data: { chart: { standings: [{ team: 'Ferrari', points: 25 }] } } };
+    };
+    const request = loadPitData('award', String(season), '', read);
+    await new Promise(setImmediate);
+    const rankingStarted = callsBeforeCatalogue.includes(rankingUrl);
+    release();
+    const result = await request;
+    assert.equal(rankingStarted, true);
+    assert.deepEqual(callsBeforeCatalogue, [rankingUrl]);
+    assert.deepEqual(result.seasons, [currentYear, currentYear - 1]);
+    assert.equal(result.standings[0].points, 25);
+  }
+});
+
+test('published ranking refreshes reuse shared catalogue metadata after the upstream data cache expires', async t => {
+  const currentYear = new Date().getUTCFullYear();
+  const calls = [];
+  let now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  t.mock.method(globalThis, 'fetch', async url => {
+    const pathname = new URL(url).pathname;
+    calls.push(pathname);
+    if (pathname.endsWith('/overview')) return new Response(dhlCatalogHtml(currentYear - 1, 2), { headers: { 'Content-Type': 'text/html' } });
+    if (pathname.endsWith('/fastest-pit-stop-award')) return new Response(dhlCatalogHtml(currentYear, 1), { headers: { 'Content-Type': 'text/html' } });
+    return Response.json({ data: { chart: { standings: [{ team: 'Ferrari', points: 25 }] } } });
+  });
+  await Promise.all([loadPitData('award', String(currentYear), ''), loadPitData('award', String(currentYear - 1), '')]);
+  assert.equal(calls.length, 4);
+  calls.length = 0;
+  now += 61_000;
+  await loadPitData('award', String(currentYear), '');
+  assert.deepEqual(calls, ['/api/f1-award-element-data/1']);
 });
 
 test('DHL component discovery follows season headings and validates paths', () => {
@@ -134,24 +204,38 @@ test('published updates replace the short server cache and failures remain retry
     if (failed) throw Error('source unavailable');
     return { season: '2026', standings: [{ team: 'McLaren', rank: 1, points: calls * 25 }], stops: [] };
   } });
-  const request = async () => {
+  const request = async (requestHeaders = {}) => {
     const headers = {}; let status; let body;
-    await serve({ method: 'GET', url: '/api/pit-stops?season=2026', headers: {} }, {
+    await serve({ method: 'GET', url: '/api/pit-stops?season=2026', headers: requestHeaders }, {
       setHeader(key, value) { headers[key] = value; }, writeHead(value) { status = value; }, end(value) { body = JSON.parse(value); },
     });
     assert.equal(status, 200);
-    assert.equal(headers['Cache-Control'], 'no-store');
-    assert.equal(headers['Vercel-CDN-Cache-Control'], 'no-store');
-    return body;
+    return { body, headers };
   };
-  assert.equal((await request()).standings[0].points, 25);
+  const first = await request();
+  assert.equal(first.body.standings[0].points, 25);
+  assert.match(first.headers['Vercel-CDN-Cache-Control'], /s-maxage=60, stale-while-revalidate=/);
   time += 59_000;
-  assert.equal((await request()).standings[0].points, 25);
+  assert.equal((await request()).body.standings[0].points, 25);
   assert.equal(calls, 1);
   time += 2_000;
-  assert.equal((await request()).standings[0].points, 50);
+  assert.equal((await request()).body.standings[0].points, 50);
   failed = true; time += 61_000;
-  assert.equal((await request()).stale, true);
+  const fallback = await request();
+  assert.equal(fallback.body.stale, true);
+  assert.equal(fallback.headers['Vercel-CDN-Cache-Control'], 'no-store');
   failed = false;
-  assert.equal((await request()).standings[0].points, 100);
+  assert.equal((await request()).body.standings[0].points, 100);
+  assert.equal((await request({ pragma: 'no-cache' })).body.standings[0].points, 125);
+});
+
+test('empty and partially fetched race results are not stored at the edge', async () => {
+  for (const data of [{ records: [] }, { records: [{ lap: 1 }], partial: true }]) {
+    const headers = {};
+    const serve = createPitStopsHandler({ load: async () => data });
+    await serve({ method: 'GET', url: '/api/pit-stops?kind=race&season=2025&round=4' }, {
+      setHeader(key, value) { headers[key] = value; }, writeHead() {}, end() {},
+    });
+    assert.equal(headers['Vercel-CDN-Cache-Control'], 'no-store');
+  }
 });
