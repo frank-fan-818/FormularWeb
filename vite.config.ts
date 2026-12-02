@@ -264,6 +264,11 @@ export default defineConfig({
             return undefined
           }
 
+          // Preload the framework and state runtime together.
+          if (/\/node_modules\/(?:react|react-dom|react-router|react-router-dom|scheduler|zustand)\//.test(normalizedId)) {
+            return 'app-runtime'
+          }
+
           if (
             normalizedId.includes('/echarts/core')
             || normalizedId.includes('/echarts/charts/')
@@ -275,8 +280,6 @@ export default defineConfig({
           }
 
           if (normalizedId.includes('/axios/')) return 'axios-vendor'
-
-          if (normalizedId.includes('/zustand/')) return 'state-vendor'
 
           return undefined
         },
