@@ -142,7 +142,7 @@ export function RaceDataProvider({ children }: RaceDataProviderProps) {
   const member = Boolean(session);
   const { round } = useParams<{ round: string }>();
   const location = useLocation();
-  const { currentSeason } = useAppStore();
+  const currentSeason = useAppStore((state) => state.currentSeason);
   const season = getRaceSeasonFromSearch(location.search, currentSeason);
   const {
     races,

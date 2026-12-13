@@ -38,10 +38,35 @@ interface UseCachedDataReturn<T> {
   refetch: () => void;
 }
 
+export const MAX_MEMORY_CACHE_ENTRIES = 150;
+
+interface InFlightRequest<T> {
+  promise: Promise<T>;
+  controller: AbortController;
+  subscribers: number;
+}
+
 const memoryCache = new Map<string, CacheEntry<unknown>>();
-const inFlightRequests = new Map<string, Promise<unknown>>();
+const inFlightRequests = new Map<string, InFlightRequest<unknown>>();
 const fallbackStorageMap = new Map<string, string>();
 const CACHE_KEY_PREFIX = 'f1-data-cache-v2:';
+
+function setBoundedMapEntry<T>(
+  map: Map<string, T>,
+  key: string,
+  value: T,
+  maxEntries = MAX_MEMORY_CACHE_ENTRIES,
+): void {
+  if (map.has(key)) {
+    map.delete(key);
+  }
+  map.set(key, value);
+  while (map.size > maxEntries) {
+    const oldestKey = map.keys().next().value;
+    if (oldestKey === undefined) break;
+    map.delete(oldestKey);
+  }
+}
 
 let resolvedStoragePromise: Promise<CacheStorageAdapter> | null = null;
 
@@ -50,7 +75,7 @@ const memoryStorageAdapter: CacheStorageAdapter = {
     return fallbackStorageMap.get(key) ?? null;
   },
   async set(key: string, value: string) {
-    fallbackStorageMap.set(key, value);
+    setBoundedMapEntry(fallbackStorageMap, key, value);
   },
   async remove(key: string) {
     fallbackStorageMap.delete(key);
@@ -208,7 +233,7 @@ function toCacheSnapshot<T>(
 }
 
 export function setMemoryCacheValue<T>(cacheKey: string, value: T, now = Date.now()): void {
-  memoryCache.set(cacheKey, {
+  setBoundedMapEntry(memoryCache, cacheKey, {
     timestamp: now,
     data: value,
   });
@@ -229,6 +254,8 @@ export function getMemoryCacheValue<T>(
     return null;
   }
 
+  memoryCache.delete(cacheKey);
+  memoryCache.set(cacheKey, entry);
   return entry.data;
 }
 
@@ -238,14 +265,18 @@ export function getMemoryCacheSnapshot<T>(
   staleDuration: number,
   now = Date.now(),
 ): CacheSnapshot<T> | null {
+  const entry = memoryCache.get(cacheKey) as CacheEntry<T> | undefined;
   const snapshot = toCacheSnapshot(
-    memoryCache.get(cacheKey) as CacheEntry<T> | undefined,
+    entry,
     cacheDuration,
     staleDuration,
     now,
   );
   if (!snapshot) {
     memoryCache.delete(cacheKey);
+  } else if (entry) {
+    memoryCache.delete(cacheKey);
+    memoryCache.set(cacheKey, entry);
   }
   return snapshot;
 }
@@ -325,21 +356,59 @@ export async function getPersistentCacheSnapshot<T>(
   }
 }
 
-export async function fetchAndCacheValue<T>(params: {
-  cacheKey: string;
-  fetchFn: () => Promise<T>;
-  storage?: CacheStorageAdapter;
-  now?: number;
-}): Promise<T> {
-  const { cacheKey, fetchFn, storage = persistentStorage } = params;
-  const inFlight = inFlightRequests.get(cacheKey) as Promise<T> | undefined;
-
-  if (inFlight) {
-    return inFlight;
+function attachSubscriberAbort(
+  entry: InFlightRequest<unknown>,
+  signal?: AbortSignal,
+): () => void {
+  if (!signal) {
+    return () => undefined;
   }
 
+  let released = false;
+  const release = () => {
+    if (released) return;
+    released = true;
+    entry.subscribers = Math.max(0, entry.subscribers - 1);
+    if (entry.subscribers === 0 && !entry.controller.signal.aborted) {
+      entry.controller.abort();
+    }
+  };
+
+  if (signal.aborted) {
+    release();
+    return () => undefined;
+  }
+
+  signal.addEventListener('abort', release, { once: true });
+  return () => {
+    signal.removeEventListener('abort', release);
+  };
+}
+
+export async function fetchAndCacheValue<T>(params: {
+  cacheKey: string;
+  fetchFn: (signal?: AbortSignal) => Promise<T>;
+  storage?: CacheStorageAdapter;
+  now?: number;
+  signal?: AbortSignal;
+}): Promise<T> {
+  const { cacheKey, fetchFn, storage = persistentStorage, signal } = params;
+  const existing = inFlightRequests.get(cacheKey) as InFlightRequest<T> | undefined;
+
+  if (existing) {
+    existing.subscribers += 1;
+    const detach = attachSubscriberAbort(existing, signal);
+    return existing.promise.finally(detach);
+  }
+
+  const controller = new AbortController();
+  let entry!: InFlightRequest<T>;
+
   const request = (async () => {
-    const freshValue = await fetchFn();
+    const freshValue = await fetchFn(controller.signal);
+    if (controller.signal.aborted) {
+      throw new DOMException('Request aborted', 'AbortError');
+    }
     const completedAt = params.now ?? Date.now();
     setMemoryCacheValue(cacheKey, freshValue, completedAt);
     try {
@@ -350,22 +419,34 @@ export async function fetchAndCacheValue<T>(params: {
     }
     return freshValue;
   })().finally(() => {
-    inFlightRequests.delete(cacheKey);
+    if (inFlightRequests.get(cacheKey) === entry) {
+      inFlightRequests.delete(cacheKey);
+    }
   });
 
-  inFlightRequests.set(cacheKey, request);
-  return request;
+  entry = {
+    promise: request,
+    controller,
+    subscribers: 1,
+  };
+  inFlightRequests.set(cacheKey, entry);
+
+  const detach = attachSubscriberAbort(entry, signal);
+  return request.finally(detach);
 }
 
 export function clearCachedDataForTests(): void {
   memoryCache.clear();
+  for (const entry of inFlightRequests.values()) {
+    entry.controller.abort();
+  }
   inFlightRequests.clear();
   fallbackStorageMap.clear();
   resolvedStoragePromise = null;
 }
 
 export function useCachedData<T>(
-  fetchFn: () => Promise<T>,
+  fetchFn: (signal?: AbortSignal) => Promise<T>,
   options: CacheOptions
 ): UseCachedDataReturn<T> {
   const {
@@ -387,6 +468,7 @@ export function useCachedData<T>(
   const dataRef = useRef<T | null>(null);
   const requestGenerationRef = useRef(0);
   const stateKeyRef = useRef(cacheKey);
+  const activeAbortControllerRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     stateKeyRef.current = cacheKey;
@@ -415,12 +497,15 @@ export function useCachedData<T>(
   }, [cacheKey, cacheDuration, staleDuration]);
 
   const fetchData = useCallback(async () => {
+    activeAbortControllerRef.current?.abort();
+    const controller = new AbortController();
+    activeAbortControllerRef.current = controller;
     const generation = ++requestGenerationRef.current;
     setError(null);
 
     try {
       const cached = await getCachedData();
-      if (generation !== requestGenerationRef.current) return;
+      if (generation !== requestGenerationRef.current || controller.signal.aborted) return;
       const shouldShowLoading = cached === null && dataRef.current === null;
 
       setLoading(shouldShowLoading);
@@ -446,15 +531,17 @@ export function useCachedData<T>(
         cacheKey,
         fetchFn,
         storage: persistentStorage,
+        signal: controller.signal,
       });
-      if (generation === requestGenerationRef.current) {
+      if (generation === requestGenerationRef.current && !controller.signal.aborted) {
         setData(freshData);
         setIsStale(false);
         setUpdatedAt(Date.now());
       }
     } catch (err) {
+      if (generation !== requestGenerationRef.current || controller.signal.aborted) return;
       const cached = await getCachedData();
-      if (generation !== requestGenerationRef.current) return;
+      if (generation !== requestGenerationRef.current || controller.signal.aborted) return;
       if (cached) {
         setData(cached.data);
         setIsStale(true);
@@ -464,6 +551,9 @@ export function useCachedData<T>(
         setError(err instanceof Error ? err : new Error('Failed to fetch data.'));
       }
     } finally {
+      if (activeAbortControllerRef.current === controller) {
+        activeAbortControllerRef.current = null;
+      }
       if (generation === requestGenerationRef.current) setLoading(false);
     }
   }, [cacheKey, connected, fetchFn, getCachedData, refreshOnMount, setData]);
@@ -477,6 +567,8 @@ export function useCachedData<T>(
     void fetchData();
     return () => {
       requestGenerationRef.current += 1;
+      activeAbortControllerRef.current?.abort();
+      activeAbortControllerRef.current = null;
     };
   }, [enabled, fetchData]);
 

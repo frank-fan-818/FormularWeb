@@ -24,7 +24,7 @@ function withStandingsSnapshot<T extends ChampionshipStanding>(
   return standings.map(standing => ({ ...standing, standingsSnapshot }));
 }
 
-function getJolpica<T>(path: string): Promise<T> {
+function getJolpica<T>(path: string, callerSignal?: AbortSignal): Promise<T> {
   return withRetry((signal) => measureRequest('jolpica', path, async () => {
     const response = await fetch(`${baseURL}${path}`, { signal });
     if (!response.ok) {
@@ -38,17 +38,17 @@ function getJolpica<T>(path: string): Promise<T> {
       throw error;
     }
     return response.json() as Promise<T>;
-  }), { timeoutMs: 4000, maxRetries: 1, totalTimeoutMs: 10_000 });
+  }), { timeoutMs: 4000, maxRetries: 1, totalTimeoutMs: 10_000, signal: callerSignal });
 }
 
 export const seasonApi = {
-  async getAllSeasons(limit = 100): Promise<Season[]> {
-    const response = await getJolpica<ErgastResponse<never>>(`/seasons.json?limit=${limit}`);
+  async getAllSeasons(limit = 100, signal?: AbortSignal): Promise<Season[]> {
+    const response = await getJolpica<ErgastResponse<never>>(`/seasons.json?limit=${limit}`, signal);
     return response.MRData.SeasonTable?.Seasons || [];
   },
 
-  async getSeasonRaces(season: string): Promise<Race[]> {
-    const response = await getJolpica<ErgastResponse<never>>(`/${season}.json`);
+  async getSeasonRaces(season: string, signal?: AbortSignal): Promise<Race[]> {
+    const response = await getJolpica<ErgastResponse<never>>(`/${season}.json`, signal);
     const races = response.MRData.RaceTable?.Races || [];
     return assertUniqueValues(
       assertContiguousRounds(
@@ -61,8 +61,8 @@ export const seasonApi = {
     );
   },
 
-  async getDriverStandings(season: string): Promise<DriverStanding[]> {
-    const response = await getJolpica<ErgastResponse<never>>(`/${season}/driverStandings.json`);
+  async getDriverStandings(season: string, signal?: AbortSignal): Promise<DriverStanding[]> {
+    const response = await getJolpica<ErgastResponse<never>>(`/${season}/driverStandings.json`, signal);
     const list = response.MRData.StandingsTable?.StandingsLists[0];
     const standings = withStandingsSnapshot(list?.DriverStandings || [], list, season, response.MRData.total);
     return assertUniqueValues(
@@ -72,8 +72,8 @@ export const seasonApi = {
     );
   },
 
-  async getConstructorStandings(season: string): Promise<ConstructorStanding[]> {
-    const response = await getJolpica<ErgastResponse<never>>(`/${season}/constructorStandings.json`);
+  async getConstructorStandings(season: string, signal?: AbortSignal): Promise<ConstructorStanding[]> {
+    const response = await getJolpica<ErgastResponse<never>>(`/${season}/constructorStandings.json`, signal);
     const list = response.MRData.StandingsTable?.StandingsLists[0];
     const standings = withStandingsSnapshot(list?.ConstructorStandings || [], list, season, response.MRData.total);
     return assertUniqueValues(

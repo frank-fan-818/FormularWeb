@@ -24,8 +24,6 @@ import {
   SupabaseRowSchema,
 } from './supabaseSchemas';
 
-type RowPatch = Record<string, string | number | boolean | null>;
-
 export class SupabaseDataValidationError extends Error {
   constructor(table: string, paths: string[]) {
     super(`Supabase ${table} 数据结构无效${paths.length ? `: ${paths.join(', ')}` : ''}`);
@@ -176,23 +174,6 @@ async function getSingleRow<T extends object>(
   return parseRows(table, schema, data)[0] || null;
 }
 
-async function updateRow(table: string, key: string, value: string | number, patch: RowPatch) {
-  const query = supabase
-    .from(table)
-    .update(patch)
-    .eq(key, value)
-    .select()
-    .single();
-
-  const { data, error } = await measureRequest('supabase', `${table}.update`, async () => query);
-
-  if (error) {
-    throw error;
-  }
-
-  return SupabaseRowSchema.parse(data);
-}
-
 export const supabaseApi = {
   circuits: {
     getAll: async (limit = 400): Promise<SupabaseCircuitDetailRow[]> => listRows('circuits', SupabaseCircuitDetailRowSchema, { orderBy: 'name', limit }),
@@ -203,7 +184,6 @@ export const supabaseApi = {
     }),
     getById: async (circuitId: string): Promise<SupabaseCircuitDetailRow | null> =>
       getSingleRow('circuits', 'circuit_id', circuitId, SupabaseCircuitDetailRowSchema, SUPABASE_COLUMNS.circuitDetail),
-    update: async (circuitId: string, patch: RowPatch) => updateRow('circuits', 'circuit_id', circuitId, patch),
   },
 
   drivers: {
@@ -215,7 +195,6 @@ export const supabaseApi = {
     }),
     getById: async (driverId: string): Promise<SupabaseDriverDetailRow | null> =>
       getSingleRow('drivers', 'driver_id', driverId, SupabaseDriverDetailRowSchema, SUPABASE_COLUMNS.driverDetail),
-    update: async (driverId: string, patch: RowPatch) => updateRow('drivers', 'driver_id', driverId, patch),
   },
 
   constructors: {
@@ -227,7 +206,6 @@ export const supabaseApi = {
     }),
     getById: async (constructorId: string): Promise<SupabaseConstructorDetailRow | null> =>
       getSingleRow('constructors', 'constructor_id', constructorId, SupabaseConstructorDetailRowSchema, SUPABASE_COLUMNS.constructorDetail),
-    update: async (constructorId: string, patch: RowPatch) => updateRow('constructors', 'constructor_id', constructorId, patch),
   },
 
   driverHistorySummaries: {
@@ -243,7 +221,6 @@ export const supabaseApi = {
   seasons: {
     getAll: async (limit = 200) => listRows('seasons', SupabaseRowSchema, { orderBy: 'year', ascending: false, limit }),
     getByYear: async (year: number) => getSingleRow('seasons', 'year', year, SupabaseRowSchema),
-    update: async (year: number, patch: RowPatch) => updateRow('seasons', 'year', year, patch),
   },
 
   races: {
@@ -277,7 +254,6 @@ export const supabaseApi = {
       return parseRows('races', SupabaseRowSchema, data);
     },
     getById: async (id: number) => getSingleRow('races', 'id', id, SupabaseRowSchema),
-    update: async (id: number, patch: RowPatch) => updateRow('races', 'id', id, patch),
   },
 
   raceResults: {
@@ -311,7 +287,6 @@ export const supabaseApi = {
       return parseRows('race_results', SupabaseRowSchema, data);
     },
     getById: async (id: number) => getSingleRow('race_results', 'id', id, SupabaseRowSchema),
-    update: async (id: number, patch: RowPatch) => updateRow('race_results', 'id', id, patch),
   },
 
   qualifyingResults: {
@@ -345,7 +320,6 @@ export const supabaseApi = {
       return parseRows('qualifying_results', SupabaseRowSchema, data);
     },
     getById: async (id: number) => getSingleRow('qualifying_results', 'id', id, SupabaseRowSchema),
-    update: async (id: number, patch: RowPatch) => updateRow('qualifying_results', 'id', id, patch),
   },
 };
 

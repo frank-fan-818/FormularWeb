@@ -210,7 +210,7 @@ const DriverDetail = () => {
   const { driverId } = useParams<{ driverId: string }>();
   const location = useLocation();
   const navigate = useNavigate();
-  const { currentSeason } = useAppStore();
+  const currentSeason = useAppStore((state) => state.currentSeason);
   const { driverStandings, loading: seasonLoading } = useDriverStandingsCached(currentSeason);
   const { races: currentSeasonRaces } = useSeasonRacesCached(currentSeason);
   const showHistoryOverview = location.pathname.startsWith('/history/drivers/');

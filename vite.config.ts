@@ -397,10 +397,11 @@ export default defineConfig({
               },
             },
             {
-              // Load shared schedule and season helpers in a single request.
+              // Load shared schedule, caching, and season helpers in one request
+              // so Home and season routes avoid tiny per-helper chunk overhead.
               name: 'season-schedule',
               priority: 28,
-              test: /[\\/]src[\\/](?:hooks[\\/]useRaceSchedule|utils[\\/](?:raceSchedule|dateTime|seasonSummary))\.ts$/,
+              test: /[\\/]src[\\/](?:api[\\/]season|hooks[\\/](?:useCachedData|useNetworkStatus|useRaceSchedule|useReducedMotion|useSeasonDataCached|useViewportActivation)|utils[\\/](?:championship|currentSeason|dataCompleteness|dateTime|performance|raceSchedule|seasonSummary|teamColors|withRetry))\.ts$/,
             },
             {
               name: 'chart-vendor-zrender',

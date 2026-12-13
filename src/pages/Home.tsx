@@ -101,7 +101,7 @@ function ChampionshipBadge({ status, title }: { status: ChampionshipStatus; titl
 const Home = () => {
   const navigate = useNavigate();
   const { formatRaceDateTimeFull, formatSessionDateLabel, getRaceWeekendTimeline, timeZoneLabel } = useRaceSchedule();
-  const { currentSeason } = useAppStore();
+  const currentSeason = useAppStore((state) => state.currentSeason);
   const {
     driverStandings,
     constructorStandings,

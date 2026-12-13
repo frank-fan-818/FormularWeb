@@ -44,7 +44,7 @@ function hasStatValue(value: unknown): boolean {
 
 const Constructors = () => {
   const navigate = useNavigate();
-  const { currentSeason } = useAppStore();
+  const currentSeason = useAppStore((state) => state.currentSeason);
   const { constructorStandings, loading: standingsLoading } = useConstructorStandingsCached(currentSeason);
   const fetchConstructorMetadata = useCallback(() => supabaseApi.constructors.getListMetadata(), []);
   const { data: constructorMetadata } = useSupabaseMetadata(

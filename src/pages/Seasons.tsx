@@ -40,7 +40,7 @@ function formatGap(points: string, leaderPoints: number): string {
 
 const Seasons = () => {
   const navigate = useNavigate();
-  const { currentSeason } = useAppStore();
+  const currentSeason = useAppStore((state) => state.currentSeason);
   const {
     driverStandings,
     constructorStandings,

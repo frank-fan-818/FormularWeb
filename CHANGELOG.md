@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/zh-CN/
 
 ## [Unreleased]
 
+## [1.6.3] - 2026-12-13
+
+- Unify nationality formatting across Web and native Android screens and align Home championship standings snapshots.
+- Split ECharts and zrender into dedicated cache-stable vendor chunks, consolidate shared season helpers within the 92 KiB Home JS budget, move `axios` to runtime dependencies, and remove unused dead code.
+- Harden `useCachedData` with bounded LRU eviction, `AbortSignal` cancellation, historical-season cache reuse, and stable metadata callbacks; add 5s/10s timeouts to Supabase client requests, remove unused browser `.update()` helpers, add route-level `ErrorBoundary` isolation, and switch `useAppStore` consumers to atomic selectors.
+
 ## [1.6.2] - 2026-12-01
 
 - Align all three DHL pit stop rankings with the season standings layout.

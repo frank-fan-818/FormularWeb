@@ -40,7 +40,7 @@ function formatCircuitLength(value: string | number | null): string {
 
 const Circuits = () => {
   const navigate = useNavigate();
-  const { currentSeason } = useAppStore();
+  const currentSeason = useAppStore((state) => state.currentSeason);
   const { races, loading: racesLoading } = useSeasonRacesCached(currentSeason);
   const fetchCircuitMetadata = useCallback(
     () => supabaseApi.circuits.getListMetadata(),

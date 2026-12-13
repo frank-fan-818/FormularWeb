@@ -96,7 +96,7 @@ const ConstructorDetail = () => {
   const { constructorId } = useParams<{ constructorId: string }>();
   const location = useLocation();
   const navigate = useNavigate();
-  const { currentSeason } = useAppStore();
+  const currentSeason = useAppStore((state) => state.currentSeason);
   const { constructorStandings, loading: seasonLoading } = useConstructorStandingsCached(currentSeason);
   const showHistoryOverview = location.pathname.startsWith('/history/constructors/');
 

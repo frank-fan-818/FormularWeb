@@ -21,7 +21,12 @@ const { Text, Link } = Typography;
 
 const Settings = () => {
   const { t, i18n } = useTranslation();
-  const { theme, setTheme, currentSeason, setCurrentSeason, timeZoneOffsetMinutes, setTimeZoneOffsetMinutes } = useAppStore();
+  const theme = useAppStore((state) => state.theme);
+  const setTheme = useAppStore((state) => state.setTheme);
+  const currentSeason = useAppStore((state) => state.currentSeason);
+  const setCurrentSeason = useAppStore((state) => state.setCurrentSeason);
+  const timeZoneOffsetMinutes = useAppStore((state) => state.timeZoneOffsetMinutes);
+  const setTimeZoneOffsetMinutes = useAppStore((state) => state.setTimeZoneOffsetMinutes);
   const { seasons } = useSeasons();
   const popupTransition = useReducedMotion() ? '' : undefined;
 

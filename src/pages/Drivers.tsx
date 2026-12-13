@@ -47,7 +47,7 @@ interface DriverLineupItem extends Driver {
 
 const Drivers = () => {
   const navigate = useNavigate();
-  const { currentSeason } = useAppStore();
+  const currentSeason = useAppStore((state) => state.currentSeason);
   const { driverStandings, loading: standingsLoading } = useDriverStandingsCached(currentSeason);
   const fetchDriverMetadata = useCallback(
     () => supabaseApi.drivers.getListMetadata(),

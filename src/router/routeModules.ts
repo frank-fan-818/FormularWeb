@@ -1,6 +1,7 @@
 export const routeModules = {
   home: () => import('@/pages/Home'),
   news: () => import('@/pages/News'),
+  pitStops: () => import('@/pages/PitStops'),
   seasons: () => import('@/pages/Seasons'),
   races: () => import('@/pages/Races'),
   raceLayout: () => import('@/pages/Race/RaceLayout'),
