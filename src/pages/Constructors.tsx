@@ -1,3 +1,4 @@
+import { formatNationality } from '@/utils/formatNationality';
 import { type ReactNode, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Card } from 'antd';
@@ -43,7 +44,7 @@ function hasStatValue(value: unknown): boolean {
 
 const Constructors = () => {
   const navigate = useNavigate();
-  const { currentSeason } = useAppStore();
+  const currentSeason = useAppStore((state) => state.currentSeason);
   const { constructorStandings, loading: standingsLoading } = useConstructorStandingsCached(currentSeason);
   const fetchConstructorMetadata = useCallback(() => supabaseApi.constructors.getListMetadata(), []);
   const { data: constructorMetadata } = useSupabaseMetadata(
@@ -160,7 +161,7 @@ const Constructors = () => {
                 {constructor.nationality ? (
                   <div className="constructor-card-meta">
                     <span>{TEXT.nationality}</span>
-                    <strong>{String(constructor.nationality)}</strong>
+                    <strong>{formatNationality(constructor.nationality)}</strong>
                   </div>
                 ) : null}
                 {profileStats.length > 0 ? (

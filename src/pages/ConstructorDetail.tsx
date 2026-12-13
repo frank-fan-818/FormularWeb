@@ -1,3 +1,4 @@
+import { formatNationality } from '@/utils/formatNationality';
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Button, Card, Col, Row } from 'antd';
@@ -95,7 +96,7 @@ const ConstructorDetail = () => {
   const { constructorId } = useParams<{ constructorId: string }>();
   const location = useLocation();
   const navigate = useNavigate();
-  const { currentSeason } = useAppStore();
+  const currentSeason = useAppStore((state) => state.currentSeason);
   const { constructorStandings, loading: seasonLoading } = useConstructorStandingsCached(currentSeason);
   const showHistoryOverview = location.pathname.startsWith('/history/constructors/');
 
@@ -685,7 +686,7 @@ const ConstructorDetail = () => {
           <Row gutter={[24, 16]}>
             <Col xs={24} sm={12}>
               <p><strong>{TEXT.name}</strong>{constructor?.name || '-'}</p>
-              <p><strong>{TEXT.nationality}</strong>{constructor?.nationality || '-'}</p>
+              <p><strong>{TEXT.nationality}</strong>{formatNationality(constructor?.nationality) || '-'}</p>
             </Col>
           </Row>
         </Card>

@@ -125,7 +125,7 @@ private fun HistoryScreen(profile: CareerProfile?, page: Page.Feature, model: Pi
         else {
             item { Inset {
                 Text(profile.name, style = MaterialTheme.typography.headlineSmall)
-                Text(listOf(profile.nationality, profile.birth).filter { it.isNotBlank() }.joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(listOf(formatNationality(profile.nationality), profile.birth).filter { it.isNotBlank() }.joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(16.dp))
                 FlowRow(maxItemsInEachRow = 3, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                     profile.facts.forEach { (name, value) -> Fact(name, numeric(value), Modifier.widthIn(min = 80.dp)) }
@@ -376,7 +376,7 @@ private fun ArchiveScreen(repository: FeatureRepository, zone: ZoneId, model: Pi
             if (!loaded.loading && loaded.data.orEmpty().size < total) TextButton(onClick = { all = true; action++ }) { Text("加载全部历史资料后搜索") }
         } }
         items(filtered, key = { it.id }) { entry ->
-            InfoRow(entry.name, entry.detail) {
+            InfoRow(entry.name, if (kind == "circuits") entry.detail else formatNationality(entry.detail)) {
                 model.openFeature(if (category == 2) FeatureKind.CIRCUIT_HISTORY else FeatureKind.HISTORY, identity = entry.id, constructor = category == 1)
             }
         }

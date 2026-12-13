@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
 import { seasonApi } from '@/api/season';
-import { getSeasonCacheDuration } from '@/utils/currentSeason';
+import { getSeasonCacheDuration, isActiveSeason } from '@/utils/currentSeason';
 import { useCachedData } from './useCachedData';
 import type { ConstructorStanding, DriverStanding, Race, Season } from '@/types';
 
@@ -30,29 +30,32 @@ interface RaceState extends ResourceState { races: Race[] }
 interface SeasonsState extends ResourceState { seasons: Season[] }
 
 export function useDriverStandingsCached(season: string): DriverState {
-  const fetchData = useCallback(() => seasonApi.getDriverStandings(season), [season]);
+  const fetchData = useCallback((signal?: AbortSignal) => seasonApi.getDriverStandings(season, signal), [season]);
   const state = useCachedData(fetchData, {
     cacheKey: `driver-standings-${season}`,
     cacheDuration: getSeasonCacheDuration(season),
+    refreshOnMount: isActiveSeason(season),
   });
   return { ...state, driverStandings: state.data ?? [] };
 }
 
 export function useConstructorStandingsCached(season: string): ConstructorState {
-  const fetchData = useCallback(() => seasonApi.getConstructorStandings(season), [season]);
+  const fetchData = useCallback((signal?: AbortSignal) => seasonApi.getConstructorStandings(season, signal), [season]);
   const state = useCachedData(fetchData, {
     cacheKey: `constructor-standings-${season}`,
     cacheDuration: getSeasonCacheDuration(season),
+    refreshOnMount: isActiveSeason(season),
   });
   return { ...state, constructorStandings: state.data ?? [] };
 }
 
 export function useSeasonRacesCached(season: string, enabled = true): RaceState {
-  const fetchData = useCallback(() => seasonApi.getSeasonRaces(season), [season]);
+  const fetchData = useCallback((signal?: AbortSignal) => seasonApi.getSeasonRaces(season, signal), [season]);
   const state = useCachedData(fetchData, {
     cacheKey: `season-races-${season}`,
     cacheDuration: getSeasonCacheDuration(season),
     enabled,
+    refreshOnMount: isActiveSeason(season),
   });
   return { ...state, races: state.data ?? [] };
 }
@@ -90,13 +93,14 @@ export function useSeasonDataCached(season: string): UseSeasonDataCachedReturn {
 }
 
 export function useSeasonsCached(limit = 100): SeasonsState {
-  const fetchData = useCallback(async () => {
-    const seasons = await seasonApi.getAllSeasons(limit);
+  const fetchData = useCallback(async (signal?: AbortSignal) => {
+    const seasons = await seasonApi.getAllSeasons(limit, signal);
     return [...seasons].reverse();
   }, [limit]);
   const state = useCachedData(fetchData, {
     cacheKey: `season-list-${limit}`,
     cacheDuration: 60 * 60 * 1000,
+    refreshOnMount: false,
   });
   return { ...state, seasons: state.data ?? [] };
 }

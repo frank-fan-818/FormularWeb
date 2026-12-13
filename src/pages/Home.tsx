@@ -1,15 +1,19 @@
+import { formatNationality } from '@/utils/formatNationality';
 import { useNavigate } from 'react-router-dom';
-import { lazy, Suspense, type CSSProperties } from 'react';
+import { lazy, Suspense, useCallback, useState, type CSSProperties } from 'react';
 import DocumentHead from '@/components/DocumentHead';
 import '@/components/loading/TimingBeacon.css';
 import { useSeasonDataCached } from '@/hooks/useSeasonDataCached';
 import { useRacesByStatus } from '@/hooks/useRaceStatus';
 import { useAppStore } from '@/store';
 import { useRaceSchedule } from '@/hooks/useRaceSchedule';
+import { useViewportActivation } from '@/hooks/race/useViewportActivation';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { formatLocalDateTime } from '@/utils/dateTime';
 import { getTeamColor } from '@/utils/teamColors';
 import { buildSeasonSummary } from '@/utils/seasonSummary';
 import { formatShortRaceName } from '@/utils/raceDisplayName';
+import { getChampionshipStatus, type ChampionshipStatus } from '@/utils/championship';
 
 const RacePredictionSummary = lazy(() => import('@/components/RacePredictionSummary'));
 
@@ -57,10 +61,47 @@ const WEEKEND_LABELS = {
   race: '\u6b63\u8d5b',
 };
 
+const PODIUM_MEDALS: Record<string, string> = { '1': '金', '2': '银', '3': '铜' };
+
+function PodiumMedal({ position }: { position: string }) {
+  const metal = PODIUM_MEDALS[position];
+  return (
+    <div className="home-podium-medal" data-position={position}>
+      <strong>{position}</strong>
+      {metal ? <small>{metal}</small> : null}
+    </div>
+  );
+}
+
+function ChampionshipBadge({ status, title }: { status: ChampionshipStatus; title: string }) {
+  const [inView, setInView] = useState(false);
+  const reducedMotion = useReducedMotion();
+  const onActivate = useCallback(() => setInView(true), []);
+  const badgeRef = useViewportActivation({
+    enabled: !inView && !reducedMotion && (status.state === 'clinched' || status.state === 'champion'),
+    onActivate,
+    rootMargin: '0px',
+  });
+
+  if (status.state === 'unavailable') return <span className="standings-gap-f1">冠军状态待更新</span>;
+  if (status.state === 'open') {
+    return <span className="standings-gap-f1">争冠未定 · 最多可追 {status.remainingPoints} 分</span>;
+  }
+
+  return (
+    <div ref={badgeRef} className="home-championship-badge" data-shine={inView || undefined}>
+      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M7 3h10v6a5 5 0 0 1-10 0V3Zm0 2H3v2a4 4 0 0 0 4 4m10-6h4v2a4 4 0 0 1-4 4m-5 3v5m-5 2h10" />
+      </svg>
+      <span>{title}{status.state === 'clinched' ? ' · 提前锁定' : ''}</span>
+    </div>
+  );
+}
+
 const Home = () => {
   const navigate = useNavigate();
   const { formatRaceDateTimeFull, formatSessionDateLabel, getRaceWeekendTimeline, timeZoneLabel } = useRaceSchedule();
-  const { currentSeason } = useAppStore();
+  const currentSeason = useAppStore((state) => state.currentSeason);
   const {
     driverStandings,
     constructorStandings,
@@ -106,18 +147,13 @@ const Home = () => {
   const driverLeader = driverStandings[0];
   const constructorLeader = constructorStandings[0];
   const seasonSummary = buildSeasonSummary(races, driverStandings, constructorStandings);
+  const driverTitle = getChampionshipStatus('driver', driverStandings, races, seasonSummary.latestCompletedRace);
+  const constructorTitle = getChampionshipStatus('constructor', constructorStandings, races, seasonSummary.latestCompletedRace);
   const focusRace = ongoingRace ?? nextRace;
   const weekendTimeline = getRaceWeekendTimeline(focusRace ?? null, WEEKEND_LABELS);
   const focusRacePath = focusRace
     ? `/races/${focusRace.round}/info?season=${encodeURIComponent(focusRace.season)}`
     : '/races';
-
-  const getRankBadgeClass = (index: number) => {
-    if (index === 0) return 'rank-badge-1';
-    if (index === 1) return 'rank-badge-2';
-    if (index === 2) return 'rank-badge-3';
-    return 'rank-badge-other';
-  };
 
   const formatGap = (points: string, leaderPoints: number) => {
     const value = parseFloat(points);
@@ -275,7 +311,7 @@ const Home = () => {
               ) : driverStandings.length === 0 ? (
                 <div className="standings-module-state">{TEXT.moduleEmpty}</div>
               ) : null}
-              {driverStandings.slice(0, 3).map((item, index) => {
+              {driverStandings.slice(0, 3).map((item) => {
                 const constructor = item.Constructors[0];
                 const teamColor = getTeamColor(constructor?.constructorId || 'unknown');
 
@@ -283,11 +319,11 @@ const Home = () => {
                 <div
                   key={item.Driver.driverId}
                   className="standings-item-f1 official-standings-row"
+                  data-podium-position={item.position}
+                  data-championship={item.position === '1' ? driverTitle.state : undefined}
                   style={{ '--row-team-color': teamColor } as CSSProperties}
                 >
-                  <div className={`rank-badge ${getRankBadgeClass(index)}`}>
-                    {item.position}
-                  </div>
+                  <PodiumMedal position={item.position} />
                   <div className="standings-info-f1">
                     <button
                       type="button"
@@ -308,9 +344,9 @@ const Home = () => {
                     >
                       {constructor?.name || '-'}
                     </button>
-                    <span className="standings-gap-f1">
+                    {item.position === '1' ? <ChampionshipBadge status={driverTitle} title={`${currentSeason} 年度车手世界冠军`} /> : <span className="standings-gap-f1">
                       {TEXT.gap}: {formatGap(item.points, driverLeaderPoints)}
-                    </span>
+                    </span>}
                   </div>
                   <div className="standings-points-f1">
                     {item.points}
@@ -335,18 +371,18 @@ const Home = () => {
               ) : constructorStandings.length === 0 ? (
                 <div className="standings-module-state">{TEXT.moduleEmpty}</div>
               ) : null}
-              {constructorStandings.slice(0, 3).map((item, index) => {
+              {constructorStandings.slice(0, 3).map((item) => {
                 const teamColor = getTeamColor(item.Constructor.constructorId);
 
                 return (
                 <div
                   key={item.Constructor.constructorId}
                   className="standings-item-f1 official-standings-row"
+                  data-podium-position={item.position}
+                  data-championship={item.position === '1' ? constructorTitle.state : undefined}
                   style={{ '--row-team-color': teamColor } as CSSProperties}
                 >
-                  <div className={`rank-badge ${getRankBadgeClass(index)}`}>
-                    {item.position}
-                  </div>
+                  <PodiumMedal position={item.position} />
                   <div className="standings-info-f1">
                     <button
                       type="button"
@@ -358,11 +394,11 @@ const Home = () => {
                       {item.Constructor.name}
                     </button>
                     <div className="standings-team-f1">
-                      {item.Constructor.nationality}
+                      {formatNationality(item.Constructor.nationality)}
                     </div>
-                    <span className="standings-gap-f1">
+                    {item.position === '1' ? <ChampionshipBadge status={constructorTitle} title={`${currentSeason} 年度车队世界冠军`} /> : <span className="standings-gap-f1">
                       {TEXT.gap}: {formatGap(item.points, constructorLeaderPoints)}
-                    </span>
+                    </span>}
                   </div>
                   <div className="standings-points-f1">
                     {item.points}

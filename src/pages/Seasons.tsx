@@ -1,3 +1,4 @@
+import { formatNationality } from '@/utils/formatNationality';
 import { useNavigate } from 'react-router-dom';
 import { Card, Tabs } from 'antd';
 import DocumentHead from '@/components/DocumentHead';
@@ -39,7 +40,7 @@ function formatGap(points: string, leaderPoints: number): string {
 
 const Seasons = () => {
   const navigate = useNavigate();
-  const { currentSeason } = useAppStore();
+  const currentSeason = useAppStore((state) => state.currentSeason);
   const {
     driverStandings,
     constructorStandings,
@@ -97,7 +98,7 @@ const Seasons = () => {
                     {standing.Driver.givenName} {standing.Driver.familyName}
                   </button>
                   <div className="official-subline">
-                    <span className="official-code">{standing.Driver.code || standing.Driver.nationality}</span>
+                    <span className="official-code">{standing.Driver.code || formatNationality(standing.Driver.nationality)}</span>
                     <span>{TEXT.gap}: {formatGap(standing.points, maxDriverPoints)}</span>
                   </div>
                 </div>
@@ -169,7 +170,7 @@ const Seasons = () => {
                   </div>
                   <div className="official-subline">{TEXT.gap}: {formatGap(standing.points, maxConstructorPoints)}</div>
                 </div>
-                <div className="official-nationality">{standing.Constructor.nationality}</div>
+                <div className="official-nationality">{formatNationality(standing.Constructor.nationality)}</div>
                 <div className="official-points-cell">
                   <div className="official-points-value" style={{ color: darkTeamColor }}>
                     {standing.points}

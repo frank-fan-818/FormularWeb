@@ -77,7 +77,7 @@ const CircuitDetail = () => {
   const navigate = useNavigate();
   const { formatRaceDateTimeFull } = useRaceSchedule();
   const location = useLocation();
-  const { currentSeason } = useAppStore();
+  const currentSeason = useAppStore((state) => state.currentSeason);
   const {
     circuit,
     circuitDetails,

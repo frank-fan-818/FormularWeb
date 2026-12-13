@@ -48,7 +48,7 @@ const RaceCard = ({ race, index }: { race: Race; index: number }) => {
 };
 
 const Races = () => {
-  const { currentSeason } = useAppStore();
+  const currentSeason = useAppStore((state) => state.currentSeason);
   const { races, loading } = useSeasonData(currentSeason);
   const {
     ongoingRace,

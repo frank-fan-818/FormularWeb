@@ -7,6 +7,7 @@ import { useAppStore } from '@/store';
 import { useAuthSession } from '@/hooks/useAuthSession';
 import { buildRaceSeasonLocation, getRaceSeasonFromSearch } from '@/utils/raceRoute';
 import SiteCredit from '@/components/SiteCredit';
+import { ErrorBoundary } from '@/components/ErrorBoundary';
 import './Layout.css';
 
 const preloadRoute = (pathname: string) => {
@@ -201,7 +202,12 @@ const LayoutComponent = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { i18n, t } = useTranslation();
-  const { currentSeason, setCurrentSeason, sidebarCollapsed, toggleSidebar, theme, setTheme } = useAppStore();
+  const currentSeason = useAppStore((state) => state.currentSeason);
+  const setCurrentSeason = useAppStore((state) => state.setCurrentSeason);
+  const sidebarCollapsed = useAppStore((state) => state.sidebarCollapsed);
+  const toggleSidebar = useAppStore((state) => state.toggleSidebar);
+  const theme = useAppStore((state) => state.theme);
+  const setTheme = useAppStore((state) => state.setTheme);
   const [isMobile, setIsMobile] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
@@ -486,7 +492,9 @@ const LayoutComponent = () => {
         <main className="content" id="main-content" tabIndex={-1}>
           <div className="content-inner">
             <div className="motion-route-shell" key={location.pathname}>
-              <Outlet />
+              <ErrorBoundary>
+                <Outlet />
+              </ErrorBoundary>
             </div>
           </div>
         </main>

@@ -6,6 +6,7 @@ import {
   getMemoryCacheValue,
   getPersistentCacheSnapshot,
   getPersistentCacheValue,
+  MAX_MEMORY_CACHE_ENTRIES,
   setMemoryCacheValue,
   type CacheStorageAdapter,
 } from './useCachedData';
@@ -162,5 +163,73 @@ describe('useCachedData cache helpers', () => {
     expect(getMemoryCacheValue('season-data-2025', 60_000, 2_000)).toEqual({
       value: 'fresh-data',
     });
+  });
+
+  it('evicts the least-recently-used memory cache entry once the cap is exceeded', () => {
+    for (let i = 0; i < MAX_MEMORY_CACHE_ENTRIES; i += 1) {
+      setMemoryCacheValue(`key-${i}`, i, 1_000);
+    }
+
+    // Touch key-0 so key-1 becomes the least-recently-used entry.
+    expect(getMemoryCacheValue('key-0', 60_000, 2_000)).toBe(0);
+
+    setMemoryCacheValue('key-overflow', 999, 1_000);
+
+    expect(getMemoryCacheValue('key-0', 60_000, 2_000)).toBe(0);
+    expect(getMemoryCacheValue('key-1', 60_000, 2_000)).toBeNull();
+    expect(getMemoryCacheValue('key-overflow', 60_000, 2_000)).toBe(999);
+  });
+
+  it('aborts an in-flight fetch only when all subscribers cancel', async () => {
+    const storage = createMemoryStorage();
+    let capturedSignal: AbortSignal | undefined;
+    let resolveFetch!: (value: string) => void;
+
+    const fetchFn = (signal?: AbortSignal) => {
+      capturedSignal = signal;
+      return new Promise<string>((resolve) => {
+        resolveFetch = resolve;
+      });
+    };
+
+    const firstController = new AbortController();
+    const secondController = new AbortController();
+
+    const first = fetchAndCacheValue({
+      cacheKey: 'shared-key',
+      fetchFn,
+      storage,
+      signal: firstController.signal,
+    });
+    const second = fetchAndCacheValue({
+      cacheKey: 'shared-key',
+      fetchFn,
+      storage,
+      signal: secondController.signal,
+    });
+
+    firstController.abort();
+    expect(capturedSignal?.aborted).toBe(false);
+
+    resolveFetch('shared-result');
+    await expect(Promise.all([first, second])).resolves.toEqual(['shared-result', 'shared-result']);
+
+    const soloController = new AbortController();
+    let soloSignal: AbortSignal | undefined;
+    const solo = fetchAndCacheValue({
+      cacheKey: 'solo-key',
+      fetchFn: (signal) => {
+        soloSignal = signal;
+        return new Promise<string>((_resolve, reject) => {
+          signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
+        });
+      },
+      storage,
+      signal: soloController.signal,
+    });
+
+    soloController.abort();
+    expect(soloSignal?.aborted).toBe(true);
+    await expect(solo).rejects.toThrow();
   });
 });

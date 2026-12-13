@@ -25,7 +25,7 @@ if (['/', '/login'].includes(window.location.pathname)) {
 
 const Home = lazy(routeModules.home);
 const News = lazy(routeModules.news);
-const PitStops = lazy(() => import('@/pages/PitStops'));
+const PitStops = lazy(routeModules.pitStops);
 const Layout = lazy(() => import('@/components/Layout'));
 const Seasons = lazy(routeModules.seasons);
 const Races = lazy(routeModules.races);
@@ -76,7 +76,7 @@ function RaceIndexRedirect() {
 const AppRoutes = () => (
   <AuthProvider>
   <Routes>
-    <Route element={withSuspense(<AuthShell />)}>
+    <Route element={withSuspense(<ErrorBoundary><AuthShell /></ErrorBoundary>)}>
       <Route path="login" element={withSuspense(<Login />)} />
       <Route path="register" element={withSuspense(<Register />)} />
       <Route path="forgot-password" element={withSuspense(<ForgotPassword />)} />

@@ -32,7 +32,7 @@ fun StandingRow(standing: Standing, onClick: () -> Unit) {
             standing.driver?.let { DriverPortrait(it) }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(standing.driver?.let(::driverName) ?: standing.name, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                Text(standing.secondary, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(if (standing.driver == null) formatNationality(standing.secondary) else standing.secondary, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text(standing.points, fontSize = 19.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
@@ -133,7 +133,7 @@ fun DriverScreen(page: Page.DriverInfo, year: Int, model: PitwallViewModel) {
                 }
             }
         } }
-        item { InfoRow("国籍", page.driver.nationality.ifBlank { "暂无资料" }) }
+        item { InfoRow("国籍", formatNationality(page.driver.nationality).ifBlank { "暂无资料" }) }
         page.standing?.let { standing -> item { InfoRow("车队", standing.secondary) } }
         page.result?.let { result -> item { InfoRow("本场车队", result.constructor) } }
         item { InfoRow("完整生涯档案", "生涯统计与逐年战绩") { model.openFeature(FeatureKind.HISTORY, identity = page.driver.id) } }

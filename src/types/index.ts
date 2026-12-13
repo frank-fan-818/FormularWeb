@@ -155,19 +155,21 @@ export interface DriverPostRaceTelemetrySummary {
   drsPct: number | null;
 }
 
-export interface DriverStanding {
+export interface ChampionshipStanding {
   position: string;
-  positionText: string;
   points: string;
+  standingsSnapshot?: { season: string; round: string };
+}
+
+export interface DriverStanding extends ChampionshipStanding {
+  positionText: string;
   wins: string;
   Driver: Driver;
   Constructors: Constructor[];
 }
 
-export interface ConstructorStanding {
-  position: string;
+export interface ConstructorStanding extends ChampionshipStanding {
   positionText: string;
-  points: string;
   wins: string;
   Constructor: Constructor;
 }
@@ -668,8 +670,10 @@ export interface FastF1StrategyAnalysis {
   summary: FastF1StrategySummary;
 }
 
+type FastF1SnapshotSource = 'fastf1' | 'f1archive' | 'openf1';
+
 export interface FastF1RaceAnalytics {
-  source: 'fastf1';
+  source: FastF1SnapshotSource;
   generatedAt: string;
   season: string;
   round: string;
@@ -696,7 +700,7 @@ export * from './racePrediction';
 export * from './diagnostics';
 
 export interface FastF1TelemetryPayload {
-  source: 'fastf1';
+  source: FastF1SnapshotSource;
   generatedAt: string;
   season: string;
   round: string;

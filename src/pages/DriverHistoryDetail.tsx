@@ -1,3 +1,4 @@
+import { formatNationality } from '@/utils/formatNationality';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Button, Card, Empty, Tag } from 'antd';
@@ -92,7 +93,7 @@ const DriverHistoryDetail = () => {
   const accentColor = driver?.recentConstructorId ? getTeamColor(driver.recentConstructorId) : '#FF1801';
   const accentStyle = { ['--history-accent' as string]: accentColor };
   const subtitleBits = [
-    driver?.nationality || '',
+    formatNationality(driver?.nationality),
     driver?.dateOfBirth ? formatDateOnly(driver.dateOfBirth) : '',
   ].filter(Boolean);
 
@@ -245,7 +246,7 @@ const DriverHistoryDetail = () => {
             <Card className="history-meta-card">
               <div className="history-summary-card">
                 <div className="history-meta-label">Nationality</div>
-                <div className="history-meta-value">{driver?.nationality || '-'}</div>
+                <div className="history-meta-value">{formatNationality(driver?.nationality) || '-'}</div>
               </div>
             </Card>
           </div>

@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { useCachedData } from './useCachedData';
 
 const SUPABASE_METADATA_CACHE_DURATION = 24 * 60 * 60 * 1000;
@@ -13,10 +13,15 @@ interface UseSupabaseMetadataReturn<T> {
 
 export function useSupabaseMetadata<T>(
   cacheKey: string,
-  fetchFn: () => Promise<T>,
+  fetchFn: (signal?: AbortSignal) => Promise<T>,
   enabled: boolean,
 ): UseSupabaseMetadataReturn<T> {
-  const stableFetchFn = useCallback(fetchFn, [fetchFn]);
+  const fetchFnRef = useRef(fetchFn);
+  useEffect(() => {
+    fetchFnRef.current = fetchFn;
+  }, [fetchFn]);
+
+  const stableFetchFn = useCallback((signal?: AbortSignal) => fetchFnRef.current(signal), []);
 
   return useCachedData(stableFetchFn, {
     cacheKey,

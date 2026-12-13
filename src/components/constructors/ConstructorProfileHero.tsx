@@ -1,3 +1,4 @@
+import { formatNationality } from '@/utils/formatNationality';
 import { useState, type CSSProperties } from 'react';
 import { ConstructorLogo } from '@/utils/constructorLogos';
 import { getNationalityFlag } from '@/utils/driverProfileMedia';
@@ -39,7 +40,7 @@ export function ConstructorProfileHero({ constructorId, name, nationality, seaso
           <div><dt>注册国籍</dt><dd className="team-profile-nationality">
             {flag && failedFlag !== flag ? <img src={flag} alt="" width={28} height={20}
               className="team-profile-flag" onError={() => setFailedFlag(flag)} /> : null}
-            {nationality || '-'}
+            {formatNationality(nationality) || '-'}
           </dd></div>
           {season ? <div><dt>{archive ? '最近赛季' : '赛季'}</dt><dd>{season}</dd></div> : null}
           {archive && firstSeason ? <div><dt>参赛跨度</dt><dd>{firstSeason}–{season}</dd></div> : null}

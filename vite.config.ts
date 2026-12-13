@@ -367,56 +367,58 @@ export default defineConfig({
     rollupOptions: {
       output: {
         entryFileNames: 'assets/app-[hash].js',
-        manualChunks(id) {
-          const normalizedId = id.replace(/\\/g, '/')
-
-          // Keep small, shared bootstrap modules on one connection so cold
-          // mobile visits do not pay a request round-trip for each helper.
-          const bootstrapSources = [
-            '/src/main.tsx',
-            '/src/i18n.ts',
-            '/src/components/auth/AccessGate.tsx',
-            '/src/components/DocumentHead.tsx',
-            '/src/api/fastf1AnalyticsCache.ts',
-            '/src/router/routeModules.ts',
-            '/src/hooks/useAuthSession.ts',
-            '/src/hooks/authContext.ts',
-            '/src/utils/accessPolicy.ts',
-            '/src/utils/supabaseConfig.ts',
-            '/src/utils/logger.ts',
-            '/src/utils/raceDisplayName.ts',
-            '/src/store/index.ts',
-          ]
-          if (bootstrapSources.some((source) => normalizedId.endsWith(source))) return 'app-runtime'
-
-          if (/\/node_modules\/(?:react|react-dom|react-router|react-router-dom|scheduler|zustand)\//.test(normalizedId)) {
-            return 'app-runtime'
-          }
-
-          // Load shared schedule and season helpers in a single request.
-          if (/\/src\/(?:hooks\/useRaceSchedule|utils\/(?:raceSchedule|dateTime|seasonSummary))\.ts$/.test(normalizedId)) {
-            return 'season-schedule'
-          }
-
-          if (!normalizedId.includes('node_modules')) {
-            return undefined
-          }
-
-          if (
-            normalizedId.includes('/echarts/core')
-            || normalizedId.includes('/echarts/charts/')
-            || normalizedId.includes('/echarts/components/')
-            || normalizedId.includes('/echarts/renderers/')
-            || normalizedId.includes('/zrender/')
-          ) {
-            return 'chart-vendor'
-          }
-
-          if (normalizedId.includes('/axios/')) return 'axios-vendor'
-
-          if (normalizedId.includes('/zustand/')) return 'state-vendor'
-
-          return undefined
+        codeSplitting: {
+          groups: [
+            {
+              // Keep small, shared bootstrap modules on one connection so cold
+              // mobile visits do not pay a request round-trip for each helper.
+              name: 'app-runtime',
+              priority: 30,
+              test(id) {
+                const normalizedId = id.replace(/\\/g, '/')
+                const bootstrapSources = [
+                  '/src/main.tsx',
+                  '/src/i18n.ts',
+                  '/src/components/auth/AccessGate.tsx',
+                  '/src/components/DocumentHead.tsx',
+                  '/src/api/fastf1AnalyticsCache.ts',
+                  '/src/router/routeModules.ts',
+                  '/src/hooks/useAuthSession.ts',
+                  '/src/hooks/authContext.ts',
+                  '/src/utils/accessPolicy.ts',
+                  '/src/utils/supabaseConfig.ts',
+                  '/src/utils/logger.ts',
+                  '/src/utils/raceDisplayName.ts',
+                  '/src/utils/formatNationality.ts',
+                  '/src/store/index.ts',
+                ]
+                if (bootstrapSources.some((source) => normalizedId.endsWith(source))) return true
+                return /\/node_modules\/(?:react|react-dom|react-router|react-router-dom|scheduler|zustand)\//.test(normalizedId)
+              },
+            },
+            {
+              // Load shared schedule, caching, and season helpers in one request
+              // so Home and season routes avoid tiny per-helper chunk overhead.
+              name: 'season-schedule',
+              priority: 28,
+              test: /[\\/]src[\\/](?:api[\\/]season|hooks[\\/](?:useCachedData|useNetworkStatus|useRaceSchedule|useReducedMotion|useSeasonDataCached|useViewportActivation)|utils[\\/](?:championship|currentSeason|dataCompleteness|dateTime|performance|raceSchedule|seasonSummary|teamColors|withRetry))\.ts$/,
+            },
+            {
+              name: 'chart-vendor-zrender',
+              priority: 25,
+              test: /[\\/]node_modules[\\/]zrender[\\/]/,
+            },
+            {
+              name: 'chart-vendor',
+              priority: 20,
+              test: /[\\/]node_modules[\\/]echarts[\\/]/,
+            },
+            {
+              name: 'axios-vendor',
+              priority: 15,
+              test: /[\\/]node_modules[\\/]axios[\\/]/,
+            },
+          ],
         },
       },
     },
@@ -445,7 +447,6 @@ export default defineConfig({
       ],
       exclude: [
         'src/**/*.test.{ts,tsx}',
-        'src/utils/mockData.ts',
         'src/utils/evals/**',
       ],
       thresholds: {

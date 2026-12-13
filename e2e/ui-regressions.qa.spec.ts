@@ -54,7 +54,9 @@ async function installFixtures(page: Page, comparisonData = false, constructorFi
   await enterAsMember(page);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.route('**/f1-api/**', route => route.fulfill({ contentType: 'application/json',
-    body: JSON.stringify({ MRData: { total: /\/(results|qualifying)\.json/.test(new URL(route.request().url()).pathname) ? '3' : '1', RaceTable: { Races: [raceFixture] },
+    body: JSON.stringify({ MRData: { total: /\/(results|qualifying|driverStandings)\.json/.test(new URL(route.request().url()).pathname)
+      ? '3' : route.request().url().includes('/constructorStandings.json') ? String(constructorFixtures.length) : '1',
+      RaceTable: { Races: [raceFixture] },
       DriverTable: { Drivers: drivers }, ConstructorTable: { Constructors: constructorFixtures },
       CircuitTable: { Circuits: [race.Circuit] },
       StandingsTable: { StandingsLists: [{ season: '2026', round: '1',
@@ -81,15 +83,39 @@ async function installFixtures(page: Page, comparisonData = false, constructorFi
 
 test('populated standings keep compact aligned rows', async ({ page }, info) => {
   await installFixtures(page);
+  await page.clock.setFixedTime(new Date('2026-11-06T00:00:00Z'));
+  const errors: string[] = [];
+  const failures: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('console', message => {
+    if (message.type() === 'error' && message.text() !== 'Service Worker registration blocked by Playwright') errors.push(message.text());
+  });
+  page.on('requestfailed', request => {
+    if (request.failure()?.errorText !== 'net::ERR_ABORTED') failures.push(request.url());
+  });
   await page.goto('/');
   const section = page.locator('.standings-section');
   await expect(section.locator('.official-standings-row')).toHaveCount(6);
+  await expect(section.locator('.home-podium-medal small')).toHaveText(['金', '银', '铜', '金', '银', '铜']);
+  await expect(section.locator('.home-championship-badge')).toHaveText(['2026 年度车手世界冠军', '2026 年度车队世界冠军']);
   await section.scrollIntoViewIfNeeded();
   const heights = await section.locator('.official-standings-row').evaluateAll(rows => rows.map(row => row.getBoundingClientRect().height));
   expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(2);
   expect(Math.max(...heights)).toBeLessThan(120);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
-  await section.screenshot({ path: `artifacts/browser-qa/screenshots/fixed-standings-${info.project.name}.png` });
+  await section.screenshot({
+    path: `artifacts/browser-qa/screenshots/fixed-standings-${info.project.name}.png`,
+    style: '.header, .skip-to-content { visibility: hidden; }',
+  });
+  await expect(section.locator('[data-shine]')).toHaveCount(0);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const championBadges = section.locator('.home-championship-badge');
+  for (const badge of await championBadges.all()) {
+    await badge.scrollIntoViewIfNeeded();
+    await expect(badge).toHaveAttribute('data-shine', 'true');
+  }
+  expect(errors).toEqual([]);
+  expect(failures).toEqual([]);
 });
 
 test('qualifying keeps official and sector tables without the redundant pace chart', async ({ page }, info) => {
