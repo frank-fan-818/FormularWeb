@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildSearchIndex, searchIndex, type SearchSources } from '@/utils/search';
+import { formatDriverSearchSubtitle, formatNationality } from '@/utils/formatNationality';
 
 const searchSources: SearchSources = {
   drivers: [
@@ -38,6 +39,16 @@ const searchSources: SearchSources = {
 };
 
 describe('global search index', () => {
+  it('formats nationality words with initial capitals and preserves punctuation', () => {
+    expect(formatNationality('  SOUTH AFRICAN  ')).toBe('South African');
+    expect(formatNationality('franco-canadian')).toBe('Franco-Canadian');
+  });
+
+  it('preserves timing codes in cached driver search subtitles', () => {
+    expect(formatDriverSearchSubtitle('DUTCH | VER')).toBe('Dutch | VER');
+    expect(formatDriverSearchSubtitle('VER')).toBe('VER');
+  });
+
   it('matches constructor and circuit aliases', () => {
     const index = buildSearchIndex(searchSources);
 

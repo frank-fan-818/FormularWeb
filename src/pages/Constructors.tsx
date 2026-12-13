@@ -1,3 +1,4 @@
+import { formatNationality } from '@/utils/formatNationality';
 import { type ReactNode, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Card } from 'antd';
@@ -160,7 +161,7 @@ const Constructors = () => {
                 {constructor.nationality ? (
                   <div className="constructor-card-meta">
                     <span>{TEXT.nationality}</span>
-                    <strong>{String(constructor.nationality)}</strong>
+                    <strong>{formatNationality(constructor.nationality)}</strong>
                   </div>
                 ) : null}
                 {profileStats.length > 0 ? (

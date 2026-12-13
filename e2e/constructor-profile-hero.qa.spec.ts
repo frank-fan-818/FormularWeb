@@ -46,6 +46,7 @@ test('team profile combines the official car, transparent logo, registered flag 
   const hero = page.locator('.team-profile-hero');
   await expect(hero.getByRole('heading', { name: 'Mercedes', exact: true })).toBeVisible();
   await expect(hero.locator('.team-profile-flag')).toHaveAttribute('src', '/images/flags/de.svg');
+  await expect(hero.locator('.team-profile-nationality')).toHaveText('German');
   await expect(hero.locator('.team-profile-kicker img')).toHaveAttribute('src', '/images/constructors/mercedes-white.webp');
   await expect(hero.locator('.team-profile-car')).toHaveAttribute('src', '/images/constructors/cars/mercedes.webp');
   await expect(hero.locator('.team-profile-meta')).toContainText('P1');

@@ -27,6 +27,11 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+private val nationalityWord = Regex("""\p{L}[\p{L}\p{M}]*""")
+
+internal fun formatNationality(value: String): String =
+    nationalityWord.replace(value.trim()) { word -> word.value.lowercase().replaceFirstChar { it.titlecase() } }
+
 @Composable
 fun SectionHeading(title: String, action: String? = null, onAction: () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {

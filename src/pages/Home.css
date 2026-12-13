@@ -416,12 +416,79 @@ button.home-prediction-strip:hover { background: rgba(255, 255, 255, 0.09); bord
   text-transform: uppercase;
 }
 
-.official-standings-card .rank-badge {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  font-size: var(--text-base);
-  box-shadow: none;
+.official-standings-row[data-podium-position="1"] {
+  --podium-accent: var(--accent-gold);
+  --podium-light: #fff3b8;
+  --podium-metal: #e6b542;
+}
+
+.official-standings-row[data-podium-position="2"] {
+  --podium-accent: var(--accent-silver);
+  --podium-light: #f0f6ff;
+  --podium-metal: #aab9ca;
+}
+
+.official-standings-row[data-podium-position="3"] {
+  --podium-accent: var(--accent-bronze);
+  --podium-light: #ffdec5;
+  --podium-metal: #c78358;
+}
+
+.home-podium-medal {
+  display: grid;
+  flex: 0 0 40px;
+  place-content: center;
+  justify-items: center;
+  min-height: 42px;
+  border: 1px solid var(--podium-accent, var(--border-primary));
+  border-radius: var(--radius-md);
+  background: linear-gradient(150deg, var(--podium-light, var(--bg-secondary)), var(--podium-metal, var(--bg-secondary)));
+  color: var(--surface-dark);
+  line-height: 1.05;
+  box-shadow: inset 0 1px 0 var(--podium-light), 0 2px 4px color-mix(in srgb, var(--podium-accent) 24%, transparent);
+}
+
+.home-podium-medal strong { font-size: var(--text-lg); }
+.home-podium-medal small { font-size: 10px; font-weight: var(--font-bold); }
+
+.home-championship-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: var(--space-1);
+  padding: 3px 7px;
+  border: 1px solid var(--accent-gold);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--podium-metal) 22%, var(--bg-card));
+  color: var(--text-primary);
+  font-size: var(--text-xs);
+  font-weight: var(--font-bold);
+  line-height: 1.25;
+}
+
+.home-championship-badge svg { flex: none; }
+.home-championship-badge span { text-wrap: balance; }
+
+.official-standings-row:is([data-championship="clinched"], [data-championship="champion"]) {
+  background: linear-gradient(105deg, color-mix(in srgb, var(--podium-metal) 24%, transparent), transparent 90%);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .official-standings-row:has(.home-championship-badge[data-shine])::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(105deg, transparent 38%, color-mix(in srgb, var(--podium-light) 48%, transparent) 50%, transparent 62%);
+    animation: home-champion-shine 950ms ease-out both;
+  }
+}
+
+@keyframes home-champion-shine {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(100%); }
 }
 
 .official-standings-header strong {
@@ -452,7 +519,7 @@ button.home-prediction-strip:hover { background: rgba(255, 255, 255, 0.09); bord
 .official-standings-row {
   position: relative;
   border-left: 0 !important;
-  background: transparent;
+  background: linear-gradient(105deg, color-mix(in srgb, var(--podium-metal, transparent) 12%, transparent), transparent 75%);
 }
 
 .official-standings-row::before {
@@ -507,7 +574,6 @@ button.home-prediction-strip:hover { background: rgba(255, 255, 255, 0.09); bord
 }
 
 .standings-link-f1.standings-name-f1 { min-height: 32px; }
-.official-standings-card .rank-badge { flex-shrink: 0; }
 
 .standings-team-f1 {
   font-size: var(--text-xs);
@@ -636,12 +702,28 @@ button.home-prediction-strip:hover { background: rgba(255, 255, 255, 0.09); bord
   .home-core-facts > div { min-height: 94px; }
   .home-command-primary,
   .home-command-secondary { flex: 1 1 140px; }
+  .standings-list-f1 {
+    grid-template-rows: repeat(3, minmax(116px, 1fr));
+  }
+
   .standings-item-f1 {
-    gap: var(--space-3);
+    gap: var(--space-2);
+    padding-block: var(--space-1);
+  }
+
+  .standings-link-f1.standings-name-f1 {
+    min-height: 28px;
+    margin-bottom: 0;
   }
 
   .standings-points-f1 {
+    min-width: 0;
     font-size: var(--text-lg);
+  }
+
+  .home-championship-badge {
+    padding-inline: var(--space-1);
+    font-size: 11px;
   }
 }
 

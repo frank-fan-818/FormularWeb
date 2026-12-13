@@ -1,3 +1,4 @@
+import { formatNationality } from '@/utils/formatNationality';
 import { useState, type CSSProperties } from 'react';
 import type { Driver } from '@/types';
 import { ConstructorLogo } from '@/utils/constructorLogos';
@@ -38,7 +39,7 @@ export function DriverProfileHero({ driver, season, teamId, teamName, teamColor,
           <div><dt>国籍</dt><dd className="driver-profile-nationality">
             {flag && failedFlag !== flag ? <img className="driver-profile-flag" src={flag} alt=""
               width={28} height={20} onError={() => setFailedFlag(flag)} /> : null}
-            {driver.nationality || '-'}
+            {formatNationality(driver.nationality) || '-'}
           </dd></div>
           {driver.permanentNumber ? <div><dt>车号</dt><dd>#{driver.permanentNumber}</dd></div> : null}
           {driver.code ? <div><dt>简称</dt><dd>{driver.code}</dd></div> : null}

@@ -1,3 +1,4 @@
+import { formatDriverSearchSubtitle, formatNationality } from '@/utils/formatNationality';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from '@/i18n';
 import { useNavigate } from 'react-router-dom';
@@ -169,7 +170,10 @@ const GlobalSearchBox = ({ autoFocus = false, mobileOptimized = false }: GlobalS
                 >
                   <span className="global-search-option-title">{item.title}</span>
                   {item.subtitle ? (
-                    <span className="global-search-option-subtitle">{item.subtitle}</span>
+                    <span className="global-search-option-subtitle">
+                      {item.type === 'driver' ? formatDriverSearchSubtitle(item.subtitle)
+                        : item.type === 'constructor' ? formatNationality(item.subtitle) : item.subtitle}
+                    </span>
                   ) : null}
                 </button>
               ))}

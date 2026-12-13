@@ -1,4 +1,5 @@
 import type {
+  ChampionshipStanding,
   ConstructorStanding,
   DriverStanding,
   ErgastResponse,
@@ -10,6 +11,18 @@ import { assertCompleteList, assertContiguousRounds, assertUniqueValues } from '
 import { measureRequest } from '@/utils/performance';
 
 const baseURL = '/f1-api';
+
+function withStandingsSnapshot<T extends ChampionshipStanding>(
+  standings: T[],
+  snapshot: ChampionshipStanding['standingsSnapshot'],
+  season: string,
+  total: string,
+): T[] {
+  if (snapshot?.season !== season || standings.length !== Number(total)) return standings;
+
+  const standingsSnapshot = { season: snapshot.season, round: snapshot.round };
+  return standings.map(standing => ({ ...standing, standingsSnapshot }));
+}
 
 function getJolpica<T>(path: string): Promise<T> {
   return withRetry((signal) => measureRequest('jolpica', path, async () => {
@@ -50,7 +63,8 @@ export const seasonApi = {
 
   async getDriverStandings(season: string): Promise<DriverStanding[]> {
     const response = await getJolpica<ErgastResponse<never>>(`/${season}/driverStandings.json`);
-    const standings = response.MRData.StandingsTable?.StandingsLists[0]?.DriverStandings || [];
+    const list = response.MRData.StandingsTable?.StandingsLists[0];
+    const standings = withStandingsSnapshot(list?.DriverStandings || [], list, season, response.MRData.total);
     return assertUniqueValues(
       standings,
       (standing) => standing.Driver.driverId,
@@ -60,7 +74,8 @@ export const seasonApi = {
 
   async getConstructorStandings(season: string): Promise<ConstructorStanding[]> {
     const response = await getJolpica<ErgastResponse<never>>(`/${season}/constructorStandings.json`);
-    const standings = response.MRData.StandingsTable?.StandingsLists[0]?.ConstructorStandings || [];
+    const list = response.MRData.StandingsTable?.StandingsLists[0];
+    const standings = withStandingsSnapshot(list?.ConstructorStandings || [], list, season, response.MRData.total);
     return assertUniqueValues(
       standings,
       (standing) => standing.Constructor.constructorId,

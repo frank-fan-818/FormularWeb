@@ -1,3 +1,4 @@
+import { formatNationality } from '@/utils/formatNationality';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Button, Card, Empty, Tag } from 'antd';
@@ -200,7 +201,7 @@ const ConstructorHistoryDetail = () => {
             <Card className="history-meta-card">
               <div className="history-summary-card">
                 <div className="history-meta-label">Nationality</div>
-                <div className="history-meta-value">{constructor?.nationality || '-'}</div>
+                <div className="history-meta-value">{formatNationality(constructor?.nationality) || '-'}</div>
               </div>
             </Card>
           </div>

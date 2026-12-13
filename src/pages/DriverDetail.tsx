@@ -1,3 +1,4 @@
+import { formatNationality } from '@/utils/formatNationality';
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Button, Card, Col, Empty, Row, Tag } from 'antd';
@@ -933,7 +934,7 @@ const DriverDetail = () => {
               <p><strong>{TEXT.name}</strong>{profileDriver?.givenName} {profileDriver?.familyName}</p>
               <p><strong>{TEXT.code}</strong>{profileDriver?.code || '-'}</p>
               <p><strong>{TEXT.number}</strong>{profileDriver?.permanentNumber || '-'}</p>
-              <p><strong>{TEXT.nationality}</strong>{profileDriver?.nationality || '-'}</p>
+              <p><strong>{TEXT.nationality}</strong>{formatNationality(profileDriver?.nationality) || '-'}</p>
             </Col>
             <Col xs={24} sm={12}>
               <p><strong>{TEXT.birthDate}</strong>{profileDriver?.dateOfBirth ? formatDateOnly(profileDriver.dateOfBirth) : '-'}</p>
