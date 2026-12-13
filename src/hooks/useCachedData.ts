@@ -57,14 +57,10 @@ function setBoundedMapEntry<T>(
   value: T,
   maxEntries = MAX_MEMORY_CACHE_ENTRIES,
 ): void {
-  if (map.has(key)) {
-    map.delete(key);
-  }
+  map.delete(key);
   map.set(key, value);
   while (map.size > maxEntries) {
-    const oldestKey = map.keys().next().value;
-    if (oldestKey === undefined) break;
-    map.delete(oldestKey);
+    map.delete(map.keys().next().value as string);
   }
 }
 
@@ -244,19 +240,7 @@ export function getMemoryCacheValue<T>(
   cacheDuration: number,
   now = Date.now(),
 ): T | null {
-  const entry = memoryCache.get(cacheKey) as CacheEntry<T> | undefined;
-  if (!entry) {
-    return null;
-  }
-
-  if (!isFresh(entry.timestamp, cacheDuration, now)) {
-    memoryCache.delete(cacheKey);
-    return null;
-  }
-
-  memoryCache.delete(cacheKey);
-  memoryCache.set(cacheKey, entry);
-  return entry.data;
+  return getMemoryCacheSnapshot<T>(cacheKey, cacheDuration, 0, now)?.data ?? null;
 }
 
 export function getMemoryCacheSnapshot<T>(
@@ -266,12 +250,7 @@ export function getMemoryCacheSnapshot<T>(
   now = Date.now(),
 ): CacheSnapshot<T> | null {
   const entry = memoryCache.get(cacheKey) as CacheEntry<T> | undefined;
-  const snapshot = toCacheSnapshot(
-    entry,
-    cacheDuration,
-    staleDuration,
-    now,
-  );
+  const snapshot = toCacheSnapshot(entry, cacheDuration, staleDuration, now);
   if (!snapshot) {
     memoryCache.delete(cacheKey);
   } else if (entry) {
@@ -303,28 +282,7 @@ export async function getPersistentCacheValue<T>(
   cacheDuration: number,
   now = Date.now(),
 ): Promise<T | null> {
-  try {
-    const rawValue = await storage.get(cacheKey);
-    if (!rawValue) {
-      return null;
-    }
-
-    const parsed = JSON.parse(rawValue) as unknown;
-    if (!isCacheEntry(parsed)) {
-      await storage.remove(cacheKey);
-      return null;
-    }
-    const entry = parsed as CacheEntry<T>;
-    if (!isFresh(entry.timestamp, cacheDuration, now)) {
-      await storage.remove(cacheKey);
-      return null;
-    }
-
-    setMemoryCacheValue(cacheKey, entry.data, entry.timestamp);
-    return entry.data;
-  } catch {
-    return null;
-  }
+  return (await getPersistentCacheSnapshot<T>(storage, cacheKey, cacheDuration, 0, now))?.data ?? null;
 }
 
 export async function getPersistentCacheSnapshot<T>(
@@ -360,29 +318,16 @@ function attachSubscriberAbort(
   entry: InFlightRequest<unknown>,
   signal?: AbortSignal,
 ): () => void {
-  if (!signal) {
-    return () => undefined;
-  }
-
-  let released = false;
+  if (!signal) return () => undefined;
   const release = () => {
-    if (released) return;
-    released = true;
-    entry.subscribers = Math.max(0, entry.subscribers - 1);
-    if (entry.subscribers === 0 && !entry.controller.signal.aborted) {
-      entry.controller.abort();
-    }
+    if (--entry.subscribers <= 0) entry.controller.abort();
   };
-
   if (signal.aborted) {
     release();
     return () => undefined;
   }
-
   signal.addEventListener('abort', release, { once: true });
-  return () => {
-    signal.removeEventListener('abort', release);
-  };
+  return () => signal.removeEventListener('abort', release);
 }
 
 export async function fetchAndCacheValue<T>(params: {

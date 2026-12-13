@@ -115,8 +115,10 @@ export const QualifyingMRDataSchema = z.object({
   }),
 });
 
+const FastF1SnapshotSourceSchema = z.enum(['fastf1', 'f1archive', 'openf1']);
+
 export const FastF1AnalyticsEnvelopeSchema = z.object({
-  source: z.literal('fastf1'),
+  source: FastF1SnapshotSourceSchema,
   generatedAt: z.string().min(1),
   season: z.string().min(1),
   round: z.string().min(1),
@@ -128,7 +130,7 @@ export const FastF1AnalyticsEnvelopeSchema = z.object({
 }).passthrough();
 
 export const FastF1TelemetryEnvelopeSchema = z.object({
-  source: z.literal('fastf1'),
+  source: FastF1SnapshotSourceSchema,
   generatedAt: z.string().min(1),
   season: z.string().min(1),
   round: z.string().min(1),

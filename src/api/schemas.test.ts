@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { RaceSchema, DriverSchema, ResultSchema, QualifyingResultSchema } from './schemas';
+import { RaceSchema, DriverSchema, ResultSchema, QualifyingResultSchema, FastF1AnalyticsEnvelopeSchema } from './schemas';
 
 describe('API Schemas', () => {
   it('validates a valid driver', () => {
@@ -104,5 +104,23 @@ describe('API Schemas', () => {
 
     expect(result.SprintQualifying).toEqual({ date: '2025-03-21', time: '07:30:00Z' });
     expect(result.Sprint).toEqual({ date: '2025-03-22', time: '03:00:00Z' });
+  });
+
+  it('accepts f1archive and openf1 snapshot sources in FastF1AnalyticsEnvelopeSchema', () => {
+    for (const source of ['fastf1', 'f1archive', 'openf1'] as const) {
+      const parsed = FastF1AnalyticsEnvelopeSchema.safeParse({
+        source,
+        generatedAt: '2026-12-13T00:00:00Z',
+        season: '2026',
+        round: '21',
+        session: 'FP1',
+        eventName: 'Las Vegas Grand Prix',
+        sessionName: 'Practice 1',
+        noTimedLaps: true,
+        lapTimeSeries: [],
+        tyreStrategies: [],
+      });
+      expect(parsed.success).toBe(true);
+    }
   });
 });

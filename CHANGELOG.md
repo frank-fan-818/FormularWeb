@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/zh-CN/
 
 ## [Unreleased]
 
+## [1.6.4] - 2026-12-13
+
+- Accept officially completed untimed practice sessions (chequered flag with zero timed flying laps, such as rain-affected 2026 Las Vegas GP FP1) across FastF1 export, completeness validation, and frontend classification checks, stopping repeated daily scheduled workflow failure alerts.
+- Prevent negative lap counts from uncompleted installation out-in laps (`LapNumber = -1`) in practice classifications and tyre strategies.
+- Align `FastF1AnalyticsEnvelopeSchema` and `FastF1TelemetryEnvelopeSchema` source validation with `fastf1`, `f1archive`, and `openf1` snapshots.
+
 ## [1.6.3] - 2026-12-13
 
 - Unify nationality formatting across Web and native Android screens and align Home championship standings snapshots.
