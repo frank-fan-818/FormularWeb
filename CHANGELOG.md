@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/zh-CN/
 
 ## [Unreleased]
 
+## [1.6.5] - 2026-12-13
+
+- Remove the duplicated `lapTimeSeries > 0` gate in `scripts/export-fastf1-season-data.py` so `build_manifest_session` delegates snapshot completeness to `incomplete_snapshot_fields` and properly stages completed untimed practice sessions (such as 2026 Las Vegas GP FP1).
+
 ## [1.6.4] - 2026-12-13
 
 - Accept officially completed untimed practice sessions (chequered flag with zero timed flying laps, such as rain-affected 2026 Las Vegas GP FP1) across FastF1 export, completeness validation, and frontend classification checks, stopping repeated daily scheduled workflow failure alerts.

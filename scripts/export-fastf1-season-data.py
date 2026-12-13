@@ -340,12 +340,6 @@ def build_manifest_session(
         and clean_text(telemetry_payload.get("round")) == str(round_number)
         and clean_text(telemetry_payload.get("session")).upper() == session.upper()
     )
-    common_complete = identity_complete and session_results > 0 and lap_time_series > 0 and tyre_strategies > 0
-    race_complete = session != "R" or (
-        weather_points > 0 and telemetry_drivers > 0 and telemetry_identity_complete
-    )
-    qualifying_complete = session not in {"Q", "SQ", "SS"} or qualifying_best_laps > 0
-
     return ManifestSession(
         session=session,
         path=str(path),
@@ -360,8 +354,12 @@ def build_manifest_session(
         weatherPoints=weather_points,
         telemetryDrivers=telemetry_drivers,
         qualifyingBestLaps=qualifying_best_laps,
-        complete=bool(path.exists() and common_complete and race_complete and qualifying_complete
-                      and not incomplete_snapshot_fields(payload, session, telemetry_payload)),
+        complete=bool(
+            path.exists()
+            and identity_complete
+            and telemetry_identity_complete
+            and not incomplete_snapshot_fields(payload, session, telemetry_payload)
+        ),
         eligible=eligible,
         generatedAt=clean_text(payload.get('generatedAt')),
     )

@@ -188,6 +188,37 @@ class StagingTests(unittest.TestCase):
             run.assert_not_called()
             self.assertEqual(result.diagnostic['category'], 'runtime_budget')
 
+    def test_manifest_marks_completed_untimed_practice_complete_and_rejects_partial_practice(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            target = root / '2026/21/FP1.json'
+            target.parent.mkdir(parents=True)
+            base_payload = {
+                'season': '2026',
+                'round': '21',
+                'session': 'FP1',
+                'classificationVersion': 1,
+                'noTimedLaps': True,
+                'sessionResults': [{'driver': 'GAS', 'position': None, 'time': ''}],
+                'lapTimeSeries': [],
+                'tyreStrategies': [{'driver': 'GAS', 'stints': [{'stint': 1, 'compound': 'WET', 'startLap': 0, 'endLap': 0, 'laps': 1}]}],
+                'raceControlMessages': [{'flag': 'CHEQUERED', 'message': 'CHEQUERED FLAG'}],
+            }
+            target.write_text(json.dumps(base_payload), encoding='utf-8')
+            complete_session = self.exporter.build_manifest_session(root, 2026, 21, 'FP1', eligible=True)
+            self.assertTrue(complete_session.complete)
+            self.assertEqual(complete_session.lapTimeSeries, 0)
+
+            incomplete_payload = {**base_payload, 'noTimedLaps': False, 'raceControlMessages': []}
+            target.write_text(json.dumps(incomplete_payload), encoding='utf-8')
+            incomplete_session = self.exporter.build_manifest_session(root, 2026, 21, 'FP1', eligible=True)
+            self.assertFalse(incomplete_session.complete)
+
+            wrong_round_payload = {**base_payload, 'round': '20'}
+            target.write_text(json.dumps(wrong_round_payload), encoding='utf-8')
+            mismatched_session = self.exporter.build_manifest_session(root, 2026, 21, 'FP1', eligible=True)
+            self.assertFalse(mismatched_session.complete)
+
 
 if __name__ == '__main__':
     unittest.main()
