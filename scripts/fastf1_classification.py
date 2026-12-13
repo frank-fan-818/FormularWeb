@@ -23,7 +23,8 @@ def practice_results(results: pd.DataFrame, laps: pd.DataFrame) -> pd.DataFrame:
     if 'Deleted' not in laps or laps['Deleted'].isna().any():
         raise ValueError('Practice classification requires known deleted lap status')
     output = results.copy().set_index('DriverNumber', drop=False)
-    output['Laps'] = laps.groupby('DriverNumber')['LapNumber'].max()
+    positive_laps = laps['LapNumber'].where(laps['LapNumber'] > 0)
+    output['Laps'] = positive_laps.groupby(laps['DriverNumber']).max()
     valid = laps[laps['LapTime'].notna() & ~laps['Deleted'].astype(bool)].copy()
     for column in ('PitOutTime', 'PitInTime'):
         if column in valid:

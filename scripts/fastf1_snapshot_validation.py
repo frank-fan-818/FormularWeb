@@ -16,6 +16,32 @@ def _nested_items(payload: dict[str, Any], key: str) -> list[Any]:
     return _items(value.get("drivers")) if isinstance(value, dict) else []
 
 
+def has_chequered_flag(payload: dict[str, Any]) -> bool:
+    return any(
+        isinstance(message, dict)
+        and (
+            str(message.get("flag") or "").upper() == "CHEQUERED"
+            or "CHEQUERED" in str(message.get("message") or "").upper()
+        )
+        for message in _items(payload.get("raceControlMessages"))
+    )
+
+
+def is_completed_untimed_practice(payload: dict[str, Any], session: str) -> bool:
+    """Return True for a practice session that reached the chequered flag with zero timed laps."""
+    if session.upper() not in {"FP1", "FP2", "FP3"}:
+        return False
+    if payload.get("noTimedLaps") is not True or payload.get("classificationVersion") != 1:
+        return False
+    if not _items(payload.get("sessionResults")) or _items(payload.get("lapTimeSeries")):
+        return False
+    if not has_chequered_flag(payload):
+        return False
+    weather = payload.get("weather")
+    has_weather = isinstance(weather, dict) and bool(_items(weather.get("points")))
+    return bool(_items(payload.get("tyreStrategies"))) or has_weather
+
+
 def incomplete_snapshot_fields(
     payload: dict[str, Any],
     session: str,
@@ -23,6 +49,8 @@ def incomplete_snapshot_fields(
 ) -> list[str]:
     """Return required fields that are empty for a publishable analysis snapshot."""
     session_code = session.upper()
+    if is_completed_untimed_practice(payload, session_code):
+        return []
     missing = []
 
     for field in ("sessionResults", "lapTimeSeries", "tyreStrategies"):

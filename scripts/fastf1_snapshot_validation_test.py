@@ -54,6 +54,35 @@ class FastF1SnapshotValidationTests(unittest.TestCase):
             ["qualifyingAnalysis.bestLaps", "qualifyingAnalysis.phaseResults"],
         )
 
+    def test_accepts_completed_untimed_wet_practice_session_with_chequered_flag(self):
+        payload = {
+            "classificationVersion": 1,
+            "noTimedLaps": True,
+            "sessionResults": [{"driver": "GAS", "position": None, "time": ""}],
+            "lapTimeSeries": [],
+            "tyreStrategies": [{"driver": "GAS", "stints": [{"compound": "WET"}]}],
+            "raceControlMessages": [{"category": "Flag", "flag": "CHEQUERED", "message": "CHEQUERED FLAG"}],
+        }
+        self.assertEqual(incomplete_snapshot_fields(payload, "FP1"), [])
+
+    def test_rejects_untimed_practice_without_chequered_flag_or_with_timed_laps(self):
+        without_flag = {
+            "classificationVersion": 1,
+            "noTimedLaps": True,
+            "sessionResults": [{"driver": "GAS", "position": None, "time": ""}],
+            "lapTimeSeries": [],
+            "tyreStrategies": [{"driver": "GAS", "stints": [{"compound": "WET"}]}],
+            "raceControlMessages": [{"category": "Flag", "flag": "GREEN", "message": "GREEN LIGHT"}],
+        }
+        self.assertIn("sessionResults.timing", incomplete_snapshot_fields(without_flag, "FP1"))
+
+        with_timed_laps = {
+            **without_flag,
+            "lapTimeSeries": [{"driver": "GAS", "laps": [{"lapNumber": 1, "lapTimeSeconds": 92.1}]}],
+            "raceControlMessages": [{"category": "Flag", "flag": "CHEQUERED", "message": "CHEQUERED FLAG"}],
+        }
+        self.assertIn("sessionResults.timing", incomplete_snapshot_fields(with_timed_laps, "FP1"))
+
 
 if __name__ == "__main__":
     unittest.main()

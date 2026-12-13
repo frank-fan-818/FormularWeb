@@ -388,8 +388,6 @@ export default defineConfig({
                   '/src/utils/accessPolicy.ts',
                   '/src/utils/supabaseConfig.ts',
                   '/src/utils/logger.ts',
-                  '/src/utils/raceDisplayName.ts',
-                  '/src/utils/formatNationality.ts',
                   '/src/store/index.ts',
                 ]
                 if (bootstrapSources.some((source) => normalizedId.endsWith(source))) return true
@@ -401,7 +399,7 @@ export default defineConfig({
               // so Home and season routes avoid tiny per-helper chunk overhead.
               name: 'season-schedule',
               priority: 28,
-              test: /[\\/]src[\\/](?:api[\\/]season|hooks[\\/](?:useCachedData|useNetworkStatus|useRaceSchedule|useReducedMotion|useSeasonDataCached|useViewportActivation)|utils[\\/](?:championship|currentSeason|dataCompleteness|dateTime|performance|raceSchedule|seasonSummary|teamColors|withRetry))\.ts$/,
+              test: /[\\/]src[\\/](?:api[\\/]season|hooks[\\/](?:useCachedData|useNetworkStatus|useRaceSchedule|useRaceStatus|useReducedMotion|useSeasonDataCached|race[\\/]useViewportActivation)|utils[\\/](?:championship|currentSeason|dataCompleteness|dateTime|formatNationality|performance|raceDisplayName|raceSchedule|seasonSummary|teamColors|withRetry))\.ts$/,
             },
             {
               name: 'chart-vendor-zrender',

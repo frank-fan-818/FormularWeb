@@ -21,6 +21,26 @@ describe('isCompleteFastF1Payload', () => {
     expect(isCompleteFastF1Payload({ ...common, session: 'FP1', classificationVersion: 1, sessionResults: [{ position: 1, time: '1:20.267' }] }, { ...raceIdentity, session: 'FP1' })).toBe(true);
     expect(isCompleteFastF1Payload({ ...common, session: 'SQ', qualifyingAnalysis: { bestLaps: [{}] } }, { ...raceIdentity, session: 'SQ' })).toBe(false);
   });
+
+  it('accepts a completed untimed wet practice session only with explicit marker and chequered flag', () => {
+    const untimedWetFp1 = {
+      season: '2026',
+      round: '21',
+      session: 'FP1',
+      classificationVersion: 1,
+      noTimedLaps: true,
+      sessionResults: [{ driver: 'GAS', position: null, time: '' }],
+      lapTimeSeries: [],
+      tyreStrategies: [{ driver: 'GAS', stints: [{ compound: 'WET' }] }],
+      raceControlMessages: [{ category: 'Flag', flag: 'CHEQUERED', message: 'CHEQUERED FLAG' }],
+    };
+    const identity = { season: '2026', round: '21', session: 'FP1' };
+
+    expect(isCompleteFastF1Payload(untimedWetFp1, identity)).toBe(true);
+    expect(isCompleteFastF1Payload({ ...untimedWetFp1, noTimedLaps: false }, identity)).toBe(false);
+    expect(isCompleteFastF1Payload({ ...untimedWetFp1, raceControlMessages: [] }, identity)).toBe(false);
+    expect(isCompleteFastF1Payload({ ...untimedWetFp1, lapTimeSeries: [{}] }, identity)).toBe(false);
+  });
   it('requires race weather and telemetry', () => {
     expect(isCompleteFastF1Payload(common, raceIdentity)).toBe(false);
     expect(isCompleteFastF1Payload({

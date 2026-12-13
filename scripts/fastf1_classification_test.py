@@ -45,6 +45,19 @@ class ClassificationTests(unittest.TestCase):
         })
         self.assertEqual(practice_results(results, laps).loc['1', 'Time'], pd.Timedelta(seconds=90))
 
+    def test_negative_installation_lap_numbers_do_not_produce_negative_lap_counts(self):
+        results = pd.DataFrame({'DriverNumber': ['10', '11']})
+        laps = pd.DataFrame({
+            'DriverNumber': ['10', '11'],
+            'LapTime': pd.to_timedelta([None, None], unit='s'),
+            'Deleted': [False, False],
+            'LapNumber': [1, -1],
+            'Time': pd.to_timedelta([100, 110], unit='s'),
+        })
+        actual = practice_results(results, laps)
+        self.assertEqual(actual.loc['10', 'Laps'], 1)
+        self.assertTrue(pd.isna(actual.loc['11', 'Laps']))
+
 
 if __name__ == '__main__':
     unittest.main()

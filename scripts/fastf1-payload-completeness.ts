@@ -3,12 +3,32 @@ export interface FastF1CompletenessPayload {
   round?: string;
   session?: string;
   sessionResults?: unknown[];
+  raceControlMessages?: unknown[];
   lapTimeSeries?: unknown[];
   tyreStrategies?: unknown[];
   weather?: unknown;
   telemetry?: unknown;
   qualifyingAnalysis?: unknown;
   classificationVersion?: number;
+  noTimedLaps?: boolean;
+}
+
+function hasChequeredFlag(payload: FastF1CompletenessPayload): boolean {
+  return (payload.raceControlMessages || []).some((entry) => {
+    const item = record(entry);
+    return String(item.flag || '').toUpperCase() === 'CHEQUERED'
+      || String(item.message || '').toUpperCase().includes('CHEQUERED');
+  });
+}
+
+function isCompletedUntimedPractice(payload: FastF1CompletenessPayload, session: string): boolean {
+  return /^FP[123]$/.test(session)
+    && payload.noTimedLaps === true
+    && payload.classificationVersion === 1
+    && listCount(payload.sessionResults) > 0
+    && listCount(payload.lapTimeSeries) === 0
+    && hasChequeredFlag(payload)
+    && (listCount(payload.tyreStrategies) > 0 || nestedListCount(payload.weather, 'points') > 0);
 }
 
 export function hasCompleteSplitTelemetry(
@@ -43,6 +63,9 @@ export function isCompleteFastF1Payload(
   const identityComplete = String(payload.season || '') === expected.season
     && String(payload.round || '') === expected.round
     && String(payload.session || '').toUpperCase() === session;
+  if (identityComplete && isCompletedUntimedPractice(payload, session)) {
+    return true;
+  }
   const commonComplete = identityComplete
     && listCount(payload.sessionResults) > 0
     && listCount(payload.lapTimeSeries) > 0

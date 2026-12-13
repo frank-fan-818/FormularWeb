@@ -680,6 +680,8 @@ export interface FastF1RaceAnalytics {
   session: string;
   eventName: string;
   sessionName: string;
+  classificationVersion?: number;
+  noTimedLaps?: boolean;
   totalLaps?: number;
   fastestLap?: FastF1FastestLap | null;
   sessionResults?: FastF1SessionResult[];

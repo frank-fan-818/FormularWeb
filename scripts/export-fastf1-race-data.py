@@ -24,6 +24,7 @@ from fastf1.mvapi import get_circuit_info as get_mv_circuit_info
 
 from fastf1_snapshot_validation import (
     INCOMPLETE_SNAPSHOT_EXIT_CODE,
+    has_chequered_flag,
     incomplete_snapshot_fields,
 )
 from fastf1_reliability import DIAGNOSTIC_PREFIX, REQUEST_PREFIX, RequestDiagnostics, classify_failure
@@ -343,8 +344,8 @@ def build_tyre_strategies(
             stints.append({
                 "stint": to_number(stint_number) or len(stints) + 1,
                 "compound": clean_text(compound) or "UNKNOWN",
-                "startLap": min(lap_numbers),
-                "endLap": max(lap_numbers),
+                "startLap": max(0, min(lap_numbers)),
+                "endLap": max(0, max(lap_numbers)),
                 "lapCount": len(lap_numbers),
                 "freshTyre": to_bool(first_lap.get("FreshTyre")) if first_lap is not None else False,
                 "startTyreLife": to_number(first_lap.get("TyreLife")) if first_lap is not None else None,
@@ -1534,7 +1535,7 @@ def export_session(args, diagnostics, source) -> None:
         "session": str(args.session),
         "eventName": clean_text(session.event.get("EventName")),
         "sessionName": clean_text(getattr(session, "name", args.session)),
-        "totalLaps": int(laps["LapNumber"].dropna().max()) if "LapNumber" in laps.columns and not laps.empty else 0,
+        "totalLaps": max(0, int(laps["LapNumber"].dropna().max())) if "LapNumber" in laps.columns and not laps.empty and not laps["LapNumber"].dropna().empty else 0,
         "fastestLap": build_fastest_lap(laps),
         "sessionResults": build_session_results(results, args.session),
         "trackStatusPeriods": build_track_status_periods(track_status, laps),
@@ -1549,6 +1550,16 @@ def export_session(args, diagnostics, source) -> None:
     )
     if weather:
         payload["weather"] = weather
+
+    if (
+        str(args.session).upper() in {"FP1", "FP2", "FP3"}
+        and payload["sessionResults"]
+        and not payload["lapTimeSeries"]
+        and not any(row.get("position") and row.get("time") for row in payload["sessionResults"])
+        and has_chequered_flag(payload)
+        and (payload["tyreStrategies"] or (isinstance(weather, dict) and bool(weather.get("points"))))
+    ):
+        payload["noTimedLaps"] = True
 
     qualifying_analysis = build_qualifying_analysis(
         str(args.session),
