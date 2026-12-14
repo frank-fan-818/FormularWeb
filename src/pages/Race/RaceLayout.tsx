@@ -64,14 +64,13 @@ const InnerLayout = () => {
     key: string,
     icon: JSX.Element,
     title: string,
-    subtitle: string,
   ) => (
     <span
       className="race-command-tab-label"
       onPointerEnter={() => preloadRaceSectionRoute(key, season, round)}
       onPointerDown={() => preloadRaceSectionRoute(key, season, round)}
     >
-      {icon}<span><strong>{title}</strong><small>{subtitle}</small></span>
+      {icon}<strong>{title}</strong>
     </span>
   );
 
@@ -208,23 +207,23 @@ const InnerLayout = () => {
         items={[
           {
             key: 'results',
-            label: tabLabel('results', <TrophyOutlined />, '赛事概览', 'OVERVIEW'),
+            label: tabLabel('results', <TrophyOutlined />, '赛事概览'),
           },
           {
             key: 'qualifying',
-            label: tabLabel('qualifying', <BarChartOutlined />, '排位解构', 'QUALIFYING'),
+            label: tabLabel('qualifying', <BarChartOutlined />, '排位解构'),
           },
           {
             key: 'race',
-            label: tabLabel('race', <FundProjectionScreenOutlined />, '比赛解读', 'RACE ANALYSIS'),
+            label: tabLabel('race', <FundProjectionScreenOutlined />, '比赛解读'),
           },
           ...(hasSprint ? [{
             key: 'sprint' as const,
-            label: tabLabel('sprint', <ThunderboltOutlined />, '冲刺周末', 'SPRINT'),
+            label: tabLabel('sprint', <ThunderboltOutlined />, '冲刺周末'),
           }] : []),
           {
             key: 'info',
-            label: tabLabel('info', <CompassOutlined />, '周末情报', 'INTELLIGENCE'),
+            label: tabLabel('info', <CompassOutlined />, '周末情报'),
           },
         ]}
       />

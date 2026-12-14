@@ -88,7 +88,7 @@ const Circuits = () => {
 
   return (
     <div className="list-page-container circuit-atlas-page">
-      <DocumentHead title="赛道列表 — F1 Dashboard" description="F1赛道列表，查看各赛道信息和数据统计" />
+      <DocumentHead title="赛道列表 — FrankPitwall" description="F1赛道列表，查看各赛道信息和数据统计" />
       <ProductMasthead
         title="TRACK ENGINEERING"
         metrics={[

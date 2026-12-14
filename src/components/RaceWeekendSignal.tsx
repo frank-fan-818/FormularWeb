@@ -30,7 +30,10 @@ export function RaceWeekendSignal({ race, ongoing }: RaceWeekendSignalProps) {
       onPointerEnter={preload}
       onFocus={preload}
     >
-      <span className="race-weekend-signal__state"><i />{ongoing ? '\u5f53\u524d\u8d5b\u5468' : '\u4e0b\u4e00\u7ad9'}</span>
+      <span className="race-weekend-signal__state">
+        <span className="pitwall-lights" aria-hidden="true"><i /><i /><i /><i /><i /></span>
+        {ongoing ? '\u5f53\u524d\u8d5b\u5468' : '\u4e0b\u4e00\u7ad9'}
+      </span>
       <strong>{race.raceName}</strong>
       <span className="race-weekend-signal__session">
         {session ? `${session.label} · ${formatSessionDateTime(session.session)}` : race.Circuit.circuitName}

@@ -59,7 +59,7 @@ const Races = () => {
 
   return (
     <div className="list-page-container races-calendar-page">
-      <DocumentHead title="比赛列表 — F1 Dashboard" description="F1比赛日程列表，查看各站比赛信息" />
+      <DocumentHead title="比赛列表 — FrankPitwall" description="F1比赛日程列表，查看各站比赛信息" />
       <ProductMasthead
         title={`${currentSeason} RACE CALENDAR`}
         metrics={[

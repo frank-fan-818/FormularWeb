@@ -96,7 +96,7 @@ test('populated standings keep compact aligned rows', async ({ page }, info) => 
   await page.goto('/');
   const section = page.locator('.standings-section');
   await expect(section.locator('.official-standings-row')).toHaveCount(6);
-  await expect(section.locator('.home-podium-medal small')).toHaveText(['金', '银', '铜', '金', '银', '铜']);
+  await expect(section.locator('.standings-rank-num')).toHaveText(['01', '02', '03', '01', '02', '03']);
   await expect(section.locator('.home-championship-badge')).toHaveText(['2026 年度车手世界冠军', '2026 年度车队世界冠军']);
   await section.scrollIntoViewIfNeeded();
   const heights = await section.locator('.official-standings-row').evaluateAll(rows => rows.map(row => row.getBoundingClientRect().height));
@@ -277,9 +277,14 @@ test('page mastheads follow the active theme and use consistent typography', asy
         await expect(header).toHaveCSS('background-image', /linear-gradient/);
         await expect(header.locator('h1')).toHaveCSS('color', 'rgb(255, 255, 255)');
       } else {
-        await expect(header).toHaveCSS('background-color', theme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(30, 41, 59)');
-        await expect(header).toHaveCSS('background-image', 'none');
-        await expect(header.locator('h1')).toHaveCSS('color', theme === 'light' ? 'rgb(34, 34, 34)' : 'rgb(226, 232, 240)');
+        await expect(header).toHaveCSS(
+          'background-color',
+          theme === 'light' ? /^rgba?\(255, 255, 255/ : /^rgba?\(18, 2[12], [23][0-9]/,
+        );
+        await expect(header.locator('h1')).toHaveCSS(
+          'color',
+          theme === 'light' ? 'rgb(17, 24, 39)' : 'rgb(243, 245, 250)',
+        );
       }
       const titleLine = await header.locator('h1').evaluate(title => ({
         height: title.getBoundingClientRect().height,

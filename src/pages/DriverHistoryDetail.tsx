@@ -128,7 +128,7 @@ const DriverHistoryDetail = () => {
   if (!loading && !driver) {
     return (
       <div className="history-detail-container">
-        <DocumentHead title="车手历史 — F1 Dashboard" description="F1车手历史档案，历年成绩和生涯回顾" />
+        <DocumentHead title="车手历史 — FrankPitwall" description="F1车手历史档案，历年成绩和生涯回顾" />
         <Button icon={<ArrowLeftOutlined />} onClick={() => navigate(-1)} className="history-back-button">
           Back
         </Button>
@@ -142,7 +142,7 @@ const DriverHistoryDetail = () => {
   return (
     <div className="history-detail-container" style={accentStyle}>
       <DocumentHead
-        title={driver?.givenName && driver?.familyName ? `${driver.givenName} ${driver.familyName} 历史档案 — F1 Dashboard` : '车手历史 — F1 Dashboard'}
+        title={driver?.givenName && driver?.familyName ? `${driver.givenName} ${driver.familyName} 历史档案 — FrankPitwall` : '车手历史 — FrankPitwall'}
         description={`${driver?.givenName || ''} ${driver?.familyName || ''} F1车手历史档案，历年成绩和生涯回顾`}
       />
       <Button icon={<ArrowLeftOutlined />} onClick={() => navigate(-1)} className="history-back-button">

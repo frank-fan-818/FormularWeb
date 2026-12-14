@@ -512,7 +512,7 @@ const ConstructorDetail = () => {
   if (!constructor && !loading && !seasonLoading) {
     return (
       <div className="constructor-detail-container">
-        <DocumentHead title="车队详情 — F1 Dashboard" description="F1车队详情，赛季数据、历史统计和积分走势" />
+        <DocumentHead title="车队详情 — FrankPitwall" description="F1车队详情，赛季数据、历史统计和积分走势" />
         <Button icon={<ArrowLeftOutlined />} onClick={() => navigate(-1)} className="back-button">
           {TEXT.back}
         </Button>
@@ -526,7 +526,7 @@ const ConstructorDetail = () => {
   return (
     <div className="constructor-detail-container">
       <DocumentHead
-        title={constructor?.name ? `${constructor.name} — F1 Dashboard` : '车队详情 — F1 Dashboard'}
+        title={constructor?.name ? `${constructor.name} — FrankPitwall` : '车队详情 — FrankPitwall'}
         description={`${constructor?.name || ''} F1车队详情，赛季数据、历史统计和积分走势`}
       />
       <Button icon={<ArrowLeftOutlined />} onClick={() => navigate(-1)} className="back-button">

@@ -1,27 +1,32 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import SiteCredit from '@/components/SiteCredit';
+import { PitwallMark, PitwallWordmark } from '@/components/PitwallMark';
 import './AuthShell.css';
 
 const AuthFrame = ({ children }: { children: ReactNode }) => (
   <div className="auth-center">
-    <section className="auth-center__brand" aria-label="F1 Race Intelligence">
+    <section className="auth-center__brand" aria-label="FrankPitwall">
       <div className="auth-center__grid" aria-hidden="true" />
       <div className="auth-center__track" aria-hidden="true"><span /><span /><span /></div>
       <header className="auth-center__brand-header">
-        <Link className="auth-center__mark" to="/" aria-label="F1 Race Intelligence — 返回数据中心">
-          <span>F1</span><strong>RACE INTELLIGENCE</strong>
+        <Link className="auth-center__mark" to="/" aria-label="FrankPitwall — 返回首页">
+          <PitwallMark />
+          <PitwallWordmark />
         </Link>
       </header>
       <div className="auth-center__brand-copy">
-        <h1>The race,<br />in full context.</h1>
+        <h1>The race,<br />from the pitwall.</h1>
       </div>
     </section>
 
     <section className="auth-center__stage">
       <div className="auth-center__mobile-brand">
-        <Link to="/" aria-label="F1 Race Intelligence — 返回数据中心"><span>F1</span> RACE INTELLIGENCE</Link>
-        <span>SECURE ACCESS</span>
+        <Link to="/" aria-label="FrankPitwall — 返回首页">
+          <PitwallMark />
+          <PitwallWordmark />
+        </Link>
+        <span>PADDOCK PASS</span>
       </div>
       <main className="auth-center__panel">{children}</main>
       <footer className="auth-center__footer">

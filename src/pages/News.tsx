@@ -44,7 +44,7 @@ export default function News() {
 
   return (
     <div className="news-page">
-      <DocumentHead title={`${t('newsTitle')} — F1 Dashboard`} description={t('newsDescription')} />
+      <DocumentHead title={`${t('newsTitle')} — FrankPitwall`} description={t('newsDescription')} />
       <ProductMasthead
         title="PADDOCK JOURNAL"
         description={t('newsDescription')}

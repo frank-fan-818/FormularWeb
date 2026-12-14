@@ -7,7 +7,7 @@ const NotFound = () => {
 
   return (
     <>
-      <DocumentHead title="页面未找到 — F1 数据中心" description="请求的 F1 数据页面不存在" robots="noindex" />
+      <DocumentHead title="页面未找到 — FrankPitwall" description="请求的 FrankPitwall 页面不存在" robots="noindex" />
       <Result
         status="404"
         title="页面未找到"
