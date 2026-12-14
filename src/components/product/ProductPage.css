@@ -203,7 +203,7 @@
   .product-masthead {
     grid-template-columns: minmax(0, 1fr);
     gap: 14px;
-    padding: 16px 18px;
+    padding: var(--space-3) var(--space-4);
     border-radius: var(--radius-lg);
   }
   .product-masthead__title { font-size: clamp(20px, 5.5vw, 26px); }

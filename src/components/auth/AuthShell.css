@@ -299,7 +299,12 @@
   .auth-center__mobile-brand .pitwall-wordmark strong { font-weight: 800; color: var(--text-primary); }
   .auth-center__mobile-brand > span { color: var(--text-tertiary); font: 700 9px/1 var(--font-mono); letter-spacing: 0.1em; }
   .auth-center__panel { margin: auto; }
-  .auth-card { border-radius: var(--radius-xl) !important; box-shadow: var(--shadow-md) !important; }
+  .auth-card {
+    border-radius: var(--radius-xl) !important;
+    background: var(--bg-secondary) !important;
+    backdrop-filter: none;
+    box-shadow: var(--shadow-md) !important;
+  }
   .auth-card__body { padding: 28px 22px; }
   .auth-card__header { margin-bottom: var(--space-4); }
   .auth-center__footer { margin-top: 26px; flex-wrap: wrap; justify-content: center; }

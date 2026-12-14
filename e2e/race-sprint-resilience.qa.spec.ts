@@ -183,7 +183,7 @@ test('chart data supports keyboard access, pagination and theme changes', async 
     }, theme);
     await expect(data.getByRole('table')).toBeVisible();
     await expect.poll(() => data.getByRole('combobox').evaluate(element => getComputedStyle(element).backgroundColor))
-      .toBe(theme === 'dark-mode' ? 'rgb(30, 41, 59)' : 'rgb(255, 255, 255)');
+      .toBe(theme === 'dark-mode' ? 'rgb(17, 19, 24)' : 'rgb(255, 255, 255)');
     await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
     const ticks = await activePanel.locator('.chart-panel').first().evaluate(panel => {
       const draws = (window as unknown as { chartAxisDraws: WeakMap<HTMLCanvasElement, { text: string; left: number; right: number }[]> }).chartAxisDraws;
