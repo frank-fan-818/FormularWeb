@@ -118,7 +118,7 @@ const ConstructorHistoryDetail = () => {
   if (!loading && !constructor) {
     return (
       <div className="history-detail-container">
-        <DocumentHead title="车队历史 — F1 Dashboard" description="F1车队历史档案，历年成绩和赛季回顾" />
+        <DocumentHead title="车队历史 — FrankPitwall" description="F1车队历史档案，历年成绩和赛季回顾" />
         <Button icon={<ArrowLeftOutlined />} onClick={() => navigate(-1)} className="history-back-button">
           Back
         </Button>
@@ -132,7 +132,7 @@ const ConstructorHistoryDetail = () => {
   return (
     <div className="history-detail-container" style={accentStyle}>
       <DocumentHead
-        title={constructor?.name ? `${constructor.name} 历史档案 — F1 Dashboard` : '车队历史 — F1 Dashboard'}
+        title={constructor?.name ? `${constructor.name} 历史档案 — FrankPitwall` : '车队历史 — FrankPitwall'}
         description={`${constructor?.name || ''} F1车队历史档案，历年成绩和赛季回顾`}
       />
       <Button icon={<ArrowLeftOutlined />} onClick={() => navigate(-1)} className="history-back-button">

@@ -101,7 +101,7 @@ const Drivers = () => {
 
   return (
     <div className="list-page-container drivers-lineup-page">
-      <DocumentHead title="车手列表 — F1 Dashboard" description="F1车手列表，查看本赛季车手阵容和数据统计" />
+      <DocumentHead title="车手列表 — FrankPitwall" description="F1车手列表，查看本赛季车手阵容和数据统计" />
       <ProductMasthead
         title="THE DRIVER GRID"
         metrics={[

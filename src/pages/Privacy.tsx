@@ -8,7 +8,7 @@ const { Paragraph, Title } = Typography;
 
 const Privacy = () => (
   <>
-    <DocumentHead title="隐私说明 — F1 数据中心" description="F1 数据中心的账号、诊断数据与本地偏好处理说明" />
+    <DocumentHead title="隐私说明 — FrankPitwall" description="FrankPitwall 的账号、诊断数据与本地偏好处理说明" />
     <article className="privacy-page">
       <header>
         <Link to="/login">返回账号入口</Link>

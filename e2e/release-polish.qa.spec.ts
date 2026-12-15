@@ -49,7 +49,7 @@ test('guest home preserves hierarchy and readable contrast in both themes', asyn
     await surface.locator('.home-weekend-schedule').screenshot({
       path: `artifacts/browser-qa/screenshots/typography-schedule-${theme}-${info.project.name}.png`, animations: 'disabled',
     });
-    await expect(surface).toHaveCSS('background-color', theme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(17, 24, 39)');
+    await expect(surface).toHaveCSS('background-color', 'rgb(11, 13, 18)');
     const gate = surface.getByRole('region', { name: '赛事预测需要登录' });
     await expect(gate).toBeVisible();
     expect((await gate.boundingBox())!.height).toBeLessThan(190);
@@ -70,9 +70,9 @@ test('guest home preserves hierarchy and readable contrast in both themes', asyn
     const compact = (page.viewportSize()?.width || 1440) <= 768;
     const menu = page.locator('.menu-toggle-btn');
     if (compact) await menu.click();
-    await expect(sidebar).toHaveCSS('background-color', theme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(11, 13, 18)');
-    await expect(sidebar.locator('.sidebar-logo')).toHaveCSS('color', theme === 'light' ? 'rgb(34, 34, 34)' : 'rgb(255, 255, 255)');
-    await expect(sidebar.locator('.sidebar-nav-button.is-active')).toHaveCSS('color', theme === 'light' ? 'rgb(204, 19, 0)' : 'rgb(255, 255, 255)');
+    await expect(sidebar).toHaveCSS('background-color', theme === 'light' ? 'rgba(255, 255, 255, 0.88)' : 'rgba(11, 13, 18, 0.88)');
+    await expect(sidebar.locator('.sidebar-logo')).toHaveCSS('color', theme === 'light' ? 'rgb(13, 17, 23)' : 'rgb(248, 250, 252)');
+    await expect(sidebar.locator('.sidebar-nav-button.is-active')).toHaveCSS('color', theme === 'light' ? 'rgb(13, 17, 23)' : 'rgb(248, 250, 252)');
     await sidebar.screenshot({ path: `artifacts/browser-qa/screenshots/sidebar-${theme}-${info.project.name}.png`, animations: 'disabled' });
     if (compact) {
       await menu.click();
@@ -82,7 +82,7 @@ test('guest home preserves hierarchy and readable contrast in both themes', asyn
       await expect(sidebar).toHaveCSS('width', '80px');
       await sidebar.screenshot({ path: `artifacts/browser-qa/screenshots/sidebar-collapsed-${theme}-${info.project.name}.png`, animations: 'disabled' });
       await menu.click();
-      await expect(sidebar).toHaveCSS('width', '200px');
+      await expect(sidebar).toHaveCSS('width', '212px');
     }
     const emptyStandings = page.locator('.standings-module-state');
     await emptyStandings.first().scrollIntoViewIfNeeded();

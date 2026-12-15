@@ -89,7 +89,7 @@ const CircuitDetail = () => {
   if (loading) {
     return (
       <div className="circuit-detail-container">
-        <DocumentHead title="赛道详情 — F1 Dashboard" description="F1赛道详情，赛道长度、弯道数量、历史数据等" />
+        <DocumentHead title="赛道详情 — FrankPitwall" description="F1赛道详情，赛道长度、弯道数量、历史数据等" />
         <div className="loading-container">
           <TimingBeacon variant="page" label="Loading circuit profile" detail="Layout · engineering data · race history" />
         </div>
@@ -100,7 +100,7 @@ const CircuitDetail = () => {
   if (!circuit) {
     return (
       <div className="circuit-detail-container">
-        <DocumentHead title="赛道详情 — F1 Dashboard" description="F1赛道详情，赛道长度、弯道数量、历史数据等" />
+        <DocumentHead title="赛道详情 — FrankPitwall" description="F1赛道详情，赛道长度、弯道数量、历史数据等" />
         <div className="loading-container">{TEXT.unavailable}</div>
       </div>
     );
@@ -121,7 +121,7 @@ const CircuitDetail = () => {
   return (
     <div className="circuit-detail-container circuit-engineering-page">
       <DocumentHead
-        title={circuit?.circuitName ? `${circuit.circuitName} — F1 Dashboard` : '赛道详情 — F1 Dashboard'}
+        title={circuit?.circuitName ? `${circuit.circuitName} — FrankPitwall` : '赛道详情 — FrankPitwall'}
         description={`${circuit?.circuitName || ''} F1赛道详情，赛道长度、弯道数量、历史数据等`}
       />
       <Button

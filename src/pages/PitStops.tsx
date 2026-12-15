@@ -73,7 +73,7 @@ export default function PitStops() {
 
   return (
     <div className="pit-page">
-      <DocumentHead title="DHL Pit Stop Award — F1 Dashboard" />
+      <DocumentHead title="DHL Pit Stop Award — FrankPitwall" />
       <ProductMasthead
         title="DHL Pit Stop Award"
         aside={(

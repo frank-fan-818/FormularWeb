@@ -637,7 +637,7 @@ const DriverDetail = () => {
   if (!profileDriver && !loading && !seasonLoading && !historyLoading) {
     return (
       <div className="driver-detail-container">
-        <DocumentHead title="车手详情 — F1 Dashboard" description="F1车手详情，赛季数据、生涯统计和积分走势" />
+        <DocumentHead title="车手详情 — FrankPitwall" description="F1车手详情，赛季数据、生涯统计和积分走势" />
         <Button icon={<ArrowLeftOutlined />} onClick={() => navigate(-1)} className="back-button">
           {TEXT.back}
         </Button>
@@ -651,7 +651,7 @@ const DriverDetail = () => {
   return (
     <div className="driver-detail-container">
       <DocumentHead
-        title={profileDriver?.givenName && profileDriver?.familyName ? `${profileDriver.givenName} ${profileDriver.familyName} — F1 Dashboard` : '车手详情 — F1 Dashboard'}
+        title={profileDriver?.givenName && profileDriver?.familyName ? `${profileDriver.givenName} ${profileDriver.familyName} — FrankPitwall` : '车手详情 — FrankPitwall'}
         description={`${profileDriver?.givenName || ''} ${profileDriver?.familyName || ''} F1车手详情，赛季数据、生涯统计和积分走势`}
       />
       <Button icon={<ArrowLeftOutlined />} onClick={() => navigate(-1)} className="back-button">

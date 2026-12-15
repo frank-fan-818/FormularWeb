@@ -2,39 +2,70 @@
   display: grid;
   grid-template-columns: auto minmax(160px, auto) minmax(0, 1fr) auto;
   align-items: center;
-  gap: 12px 20px;
+  gap: 12px 18px;
   width: 100%;
   min-height: 42px;
   padding: 8px clamp(16px, 3vw, 32px);
-  color: #d8e0e9;
-  background: var(--surface-dark);
+  color: var(--text-primary);
+  background: var(--surface-glass);
+  backdrop-filter: blur(18px);
   border: 0;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  border-bottom: 1px solid var(--border-secondary);
   cursor: pointer;
   text-align: left;
+  transition: background-color 180ms;
 }
-.race-weekend-signal:hover { background: color-mix(in srgb, var(--surface-dark) 91%, var(--f1-red)); }
+
+.race-weekend-signal:hover {
+  background: var(--surface-glass-strong);
+}
 
 .race-weekend-signal__state {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  color: #aab5c3;
-  font: 700 10px/1 var(--font-mono);
-  letter-spacing: 0.08em;
+  padding: 4px 10px;
+  border-radius: var(--radius-full);
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+  font: 600 11px/1 var(--font-family);
 }
 
-.race-weekend-signal__state i {
-  width: 7px;
-  height: 7px;
-  background: var(--accent-yellow);
-  border-radius: 50%;
+.race-weekend-signal__state .pitwall-lights i { background: color-mix(in srgb, var(--text-tertiary) 35%, transparent); box-shadow: none; }
+.race-weekend-signal__state .pitwall-lights i:nth-child(-n + 3) { background: var(--accent-yellow); }
+
+.race-weekend-signal.is-live .race-weekend-signal__state {
+  background: rgba(255, 24, 1, 0.12);
+  color: var(--f1-red-text);
 }
 
-.race-weekend-signal.is-live .race-weekend-signal__state i { background: var(--f1-red); }
-.race-weekend-signal strong { overflow: hidden; color: #fff; text-overflow: ellipsis; white-space: nowrap; }
-.race-weekend-signal__session { overflow: hidden; color: #aab5c3; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
-.race-weekend-signal__action { color: #fff; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.race-weekend-signal.is-live .race-weekend-signal__state .pitwall-lights i {
+  background: var(--f1-red);
+}
+
+.race-weekend-signal strong {
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.race-weekend-signal__session {
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.race-weekend-signal__action {
+  color: var(--f1-red-text);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
 
 @media (max-width: 768px) {
   .race-weekend-signal {

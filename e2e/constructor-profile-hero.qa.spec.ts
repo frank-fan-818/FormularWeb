@@ -129,7 +129,7 @@ test('team points and wins stay readable after a circuit page is visited', async
   await expect(page.locator('.circuit-atlas-page')).toBeVisible();
   await page.goBack();
   await expect(values).toHaveText(['P1', '578 分', '11']);
-  for (const [theme, color] of [['light-mode', 'rgb(34, 34, 34)'], ['dark-mode', 'rgb(226, 232, 240)']]) {
+  for (const [theme, color] of [['light-mode', 'rgb(17, 24, 39)'], ['dark-mode', 'rgb(243, 245, 250)']]) {
     await page.evaluate(value => {
       document.documentElement.classList.remove('light-mode', 'dark-mode');
       document.documentElement.classList.add(value);

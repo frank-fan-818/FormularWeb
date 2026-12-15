@@ -77,7 +77,7 @@ const Constructors = () => {
 
   return (
     <div className="list-page-container constructors-page">
-      <DocumentHead title="车队列表 — F1 Dashboard" description="F1车队列表，查看本赛季车队阵容和数据统计" />
+      <DocumentHead title="车队列表 — FrankPitwall" description="F1车队列表，查看本赛季车队阵容和数据统计" />
       <ProductMasthead
         title="THE CONSTRUCTORS"
         metrics={[

@@ -2,16 +2,18 @@
 .standings-tab-list {
   margin-bottom: var(--space-4);
   padding: 5px;
-  border: 1px solid var(--border-secondary);
-  border-radius: var(--radius-md);
-  background: var(--bg-secondary);
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-full);
+  background: var(--surface-glass);
+  backdrop-filter: blur(18px);
+  box-shadow: var(--shadow-sm);
 }
 
 .official-season-tabs .ant-tabs-nav::before { display: none; }
 .official-season-tabs .ant-tabs-tab,
-.standings-tab { padding: 10px 18px; border-radius: var(--radius-control); }
+.standings-tab { padding: 9px 18px; border-radius: var(--radius-full); transition: background-color 180ms, color 180ms, box-shadow 200ms; }
 .official-season-tabs .ant-tabs-tab-active,
-.standings-tab[aria-pressed="true"] { background: var(--surface-dark); }
+.standings-tab[aria-pressed="true"] { background: var(--f1-red); box-shadow: 0 6px 16px -6px rgba(225, 6, 0, 0.4); }
 .official-season-tabs .ant-tabs-tab-active .ant-tabs-tab-btn { color: #fff !important; }
 .official-season-tabs .ant-tabs-ink-bar { display: none; }
 
@@ -46,11 +48,12 @@
 }
 
 .official-season-row {
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-secondary);
-  border-left: 6px solid var(--f1-red);
+  border-radius: 16px;
+  border: 1px solid var(--border-primary);
+  border-left: 4px solid var(--f1-red);
   background: var(--bg-card);
-  box-shadow: none;
+  backdrop-filter: blur(16px);
+  box-shadow: var(--shadow-sm), var(--surface-specular);
   overflow: hidden;
   animation: slideUp 0.45s ease both;
 }

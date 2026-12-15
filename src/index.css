@@ -17,10 +17,20 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   background-color: var(--bg-primary);
+  background-image: var(--canvas-ambient-light);
+  background-repeat: no-repeat;
   font-size: var(--text-base);
   line-height: var(--leading-normal);
   color: var(--text-primary);
   min-height: 100vh;
+}
+
+.dark-mode body {
+  background-image: var(--canvas-ambient-dark);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
 button,
@@ -112,89 +122,38 @@ code {
 
 #root {
   min-height: 100vh;
-  background-color: var(--bg-primary);
+  background-color: transparent;
 }
 
-/* ========================================
-   Ant Design Overrides - Warm Light Theme
-   ======================================== */
-
-.ant-layout {
-  background-color: var(--bg-primary);
+.ant-layout,
+.ant-layout-content {
+  background-color: transparent;
 }
 
 .ant-layout-header {
-  background-color: var(--bg-secondary);
-  border-bottom: 1px solid var(--border-primary);
+  background-color: var(--surface-glass);
+  backdrop-filter: blur(20px);
+  border-bottom: 1px solid var(--border-secondary);
 }
 
-.ant-layout-content {
-  background-color: var(--bg-primary);
-}
-
-/* Cards - Vercel Style with Dark Theme */
 .ant-card {
   background-color: var(--bg-card);
-  border: 1px solid var(--border-primary);
+  backdrop-filter: blur(16px);
+  border: 1px solid var(--border-secondary);
   border-radius: var(--radius-panel);
-  transition:
-    transform var(--motion-duration-standard) var(--motion-ease-standard),
-    box-shadow var(--motion-duration-standard) var(--motion-ease-standard),
-    border-color var(--motion-duration-fast) var(--motion-ease-standard);
-  box-shadow: var(--shadow-sm);
+  transition: transform 280ms var(--motion-ease-spring), box-shadow 260ms, border-color 180ms;
+  box-shadow: var(--shadow-sm), var(--surface-specular);
 }
 
-.ant-card:hover {
-  transform: translateY(-2px);
-  box-shadow: var(--shadow-md);
-  border-color: var(--border-primary);
-}
+.ant-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); border-color: var(--border-primary); }
+.ant-card-head { background: transparent; border-bottom: 1px solid var(--border-primary); color: var(--text-primary); font-weight: var(--font-semibold); }
+.ant-card-body { color: var(--text-secondary); }
 
-.ant-card-head {
-  background-color: transparent;
-  border-bottom: 1px solid var(--border-primary);
-  color: var(--text-primary);
-  font-weight: var(--font-semibold);
-}
-
-.ant-card-body {
-  color: var(--text-secondary);
-}
-
-/* Buttons - Ferrari Accent */
-.ant-btn {
-  border-radius: var(--radius-control);
-  font-weight: var(--font-medium);
-  transition:
-    transform var(--motion-duration-instant) var(--motion-ease-standard),
-    color var(--motion-duration-fast) var(--motion-ease-standard),
-    background-color var(--motion-duration-fast) var(--motion-ease-standard),
-    border-color var(--motion-duration-fast) var(--motion-ease-standard),
-    box-shadow var(--motion-duration-fast) var(--motion-ease-standard);
-}
-
-.ant-btn-primary {
-  background: var(--f1-red);
-  border: none;
-  box-shadow: var(--shadow-glow);
-}
-
-.ant-btn-primary:hover {
-  background: var(--f1-red-dark);
-  transform: translateY(-2px);
-  box-shadow: var(--shadow-glow-strong);
-}
-
-.ant-btn-default {
-  background-color: var(--bg-elevated);
-  border-color: var(--border-primary);
-  color: var(--text-primary);
-}
-
-.ant-btn-default:hover {
-  border-color: var(--f1-red);
-  color: var(--f1-red);
-}
+.ant-btn { border-radius: var(--radius-control); font-weight: var(--font-medium); }
+.ant-btn-primary { background: var(--f1-red); border: none; box-shadow: var(--shadow-glow); }
+.ant-btn-primary:hover { background: var(--f1-red-dark); transform: translateY(-2px); box-shadow: var(--shadow-glow-strong); }
+.ant-btn-default { background: var(--bg-elevated); border-color: var(--border-primary); color: var(--text-primary); }
+.ant-btn-default:hover { border-color: var(--f1-red); color: var(--f1-red); }
 
 /* Tables */
 .ant-table {
@@ -277,7 +236,7 @@ code {
   color: var(--text-primary);
 }
 
-/* Shared, compact content loading indicator. */
+/* Shared, compact Pitwall telemetry loading ring. */
 .loading-indicator,
 .ant-spin .ant-spin-dot {
   display: inline-block;
@@ -288,7 +247,7 @@ code {
   border: 2px solid var(--border-primary);
   border-top-color: var(--f1-red);
   border-radius: 50%;
-  animation: loading-indicator-turn 900ms linear infinite;
+  animation: loading-indicator-turn 850ms linear infinite;
 }
 .ant-spin .ant-spin-dot.ant-spin-dot-spin { animation: loading-indicator-turn 900ms linear infinite; }
 .ant-spin .ant-spin-dot .ant-spin-dot-item { display: none; }
@@ -349,18 +308,8 @@ code {
   border: 1px solid var(--border-secondary);
 }
 
-/* Clickable Items */
-.clickable-f1 {
-  cursor: pointer;
-  transition:
-    color var(--motion-duration-fast) var(--motion-ease-standard),
-    background-color var(--motion-duration-fast) var(--motion-ease-standard),
-    transform var(--motion-duration-instant) var(--motion-ease-standard);
-}
-
-.clickable-f1:hover {
-  color: var(--f1-red);
-}
+.clickable-f1 { cursor: pointer; transition: color 180ms, background-color 180ms, transform 110ms; }
+.clickable-f1:hover { color: var(--f1-red); }
 
 /* Animations - Linear Style */
 @keyframes route-spin {

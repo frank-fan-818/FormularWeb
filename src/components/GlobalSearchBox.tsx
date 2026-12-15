@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import { useGlobalSearch } from '@/hooks/useGlobalSearch';
 import type { SearchEntityType, SearchIndexEntry } from '@/types';
 import { isSafeInternalRoute } from '@/utils/safeNavigation';
+import './GlobalSearchBox.css';
 
 interface GlobalSearchBoxProps {
   autoFocus?: boolean;

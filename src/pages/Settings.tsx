@@ -3,7 +3,6 @@ import {
   Card, Segmented, Select, Switch, Typography, Space, Divider,
 } from 'antd';
 import {
-  SettingOutlined,
   BgColorsOutlined,
   DatabaseOutlined,
   InfoCircleOutlined,
@@ -58,13 +57,6 @@ const Settings = () => {
           { label: '\u7248\u672c', value: `v${version}` },
         ]}
       />
-      <header className="settings-header">
-        <h2>
-          <SettingOutlined style={{ marginRight: 10, color: 'var(--f1-red)' }} />
-          {t('settings')}
-        </h2>
-        <p className="settings-description">{t('settingsDescription')}</p>
-      </header>
 
       <div className="settings-content">
         <Card
