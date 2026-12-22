@@ -67,6 +67,11 @@ export function loadF1DbOfficialStandings(): {
 
   getSeasonFolders().forEach((season) => {
     const seasonRoot = path.join(SEASONS_ROOT, season);
+    const raceRoot = path.join(seasonRoot, 'races');
+    const finalRace = fs.readdirSync(raceRoot).filter(name => /^\d+-/.test(name)).sort().pop();
+    // The bundled latest season may contain only the opening rounds, even
+    // after the live database has been updated or the calendar year changes.
+    const seasonComplete = !!finalRace && fs.existsSync(path.join(raceRoot, finalRace, 'race-results.yml'));
 
     readYamlArray<RawDriverStanding>(path.join(seasonRoot, 'driver-standings.yml')).forEach((item) => {
       const position = toPositionString(item.position);
@@ -79,6 +84,7 @@ export function loadF1DbOfficialStandings(): {
 
       officialDriverStandings.push({
         season,
+        seasonComplete,
         driver_id: driverId,
         position,
         points,
@@ -96,6 +102,7 @@ export function loadF1DbOfficialStandings(): {
 
       officialConstructorStandings.push({
         season,
+        seasonComplete,
         constructor_id: constructorId,
         position,
         points,

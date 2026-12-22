@@ -1,14 +1,11 @@
 import { formatNationality } from '@/utils/formatNationality';
-import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Button, Card, Empty, Tag } from 'antd';
 import { ArrowLeftOutlined } from '@ant-design/icons';
 import DocumentHead from '@/components/DocumentHead';
-import { seasonApi } from '@/api/ergast';
-import { historyProfilesApi } from '@/api/historyProfiles';
-import type { BestFinishSummary, ConstructorHistoryProfile } from '@/types';
-import { canCountChampionshipSeason, getCountableChampionshipSeasons } from '@/utils/championship';
-import { isSeasonComplete } from '@/utils/seasonCompletion';
+import { useConstructorHistoryProfile } from '@/hooks/useHistoryProfile';
+import type { BestFinishSummary } from '@/types';
+import { getCountableChampionshipSeasons } from '@/utils/championship';
 import { getTeamColor } from '@/utils/teamColors';
 import { TimingBeacon } from '@/components/loading/TimingBeacon';
 import { ConstructorProfileHero } from '@/components/constructors/ConstructorProfileHero';
@@ -36,84 +33,15 @@ function formatBestFinish(summary: BestFinishSummary | null | undefined): string
 const ConstructorHistoryDetail = () => {
   const { constructorId } = useParams<{ constructorId: string }>();
   const navigate = useNavigate();
-  const [constructor, setConstructor] = useState<ConstructorHistoryProfile | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [isLatestSeasonComplete, setIsLatestSeasonComplete] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    const loadConstructorHistory = async () => {
-      if (!constructorId) {
-        setConstructor(null);
-        setLoading(false);
-        return;
-      }
-
-      setLoading(true);
-
-      try {
-        const profile = await historyProfilesApi.getConstructorHistoryProfile(constructorId);
-        if (!cancelled) {
-          setConstructor(profile);
-        }
-      } catch {
-        if (!cancelled) {
-          setConstructor(null);
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      }
-    };
-
-    void loadConstructorHistory();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [constructorId]);
-
+  const { profile: constructor, loading } = useConstructorHistoryProfile(constructorId);
   const seasons = constructor?.seasons || [];
   const firstSeason = seasons.length > 0 ? seasons[seasons.length - 1] : null;
   const latestSeason = seasons[0] || null;
-  const latestSeasonPosition = latestSeason?.position;
-  const latestSeasonYear = latestSeason?.season;
-  const latestSeasonCanBeChampion = latestSeason?.position === '1' ? isLatestSeasonComplete : true;
   const bestFinish = constructor?.bestRaceFinish;
-  const championshipSeasons = getCountableChampionshipSeasons(seasons, latestSeason, latestSeasonCanBeChampion);
+  const championshipSeasons = getCountableChampionshipSeasons(seasons, 'constructor');
   const championshipSeasonLabels = championshipSeasons.map((season) => season.season);
   const accentColor = constructor?.constructorId ? getTeamColor(constructor.constructorId) : '#FF1801';
   const accentStyle = { ['--history-accent' as string]: accentColor };
-
-  useEffect(() => {
-    let cancelled = false;
-
-    const loadLatestSeasonStatus = async () => {
-      if (!latestSeasonYear || latestSeasonPosition !== '1') {
-        setIsLatestSeasonComplete(true);
-        return;
-      }
-
-      try {
-        const races = await seasonApi.getSeasonRaces(latestSeasonYear);
-        if (!cancelled) {
-          setIsLatestSeasonComplete(isSeasonComplete(races));
-        }
-      } catch {
-        if (!cancelled) {
-          setIsLatestSeasonComplete(false);
-        }
-      }
-    };
-
-    void loadLatestSeasonStatus();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [latestSeasonPosition, latestSeasonYear]);
 
   if (!loading && !constructor) {
     return (
@@ -229,7 +157,7 @@ const ConstructorHistoryDetail = () => {
               <>
                 <div className="history-mobile-season-list">
                   {seasons.map((season) => {
-                    const isChampion = canCountChampionshipSeason(season, latestSeason, latestSeasonCanBeChampion);
+                    const isChampion = championshipSeasons.includes(season);
                     const isLatest = season.season === latestSeason?.season;
 
                     return (
@@ -276,7 +204,7 @@ const ConstructorHistoryDetail = () => {
                     </thead>
                     <tbody>
                       {seasons.map((season) => {
-                        const isChampion = canCountChampionshipSeason(season, latestSeason, latestSeasonCanBeChampion);
+                        const isChampion = championshipSeasons.includes(season);
                         const isLatest = season.season === latestSeason?.season;
 
                         return (

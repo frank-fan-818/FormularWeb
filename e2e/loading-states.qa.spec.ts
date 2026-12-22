@@ -77,7 +77,7 @@ test('race weekend modules use compact motion-safe loaders and finish without sk
     await page.goto('/races/1/info?season=2026');
     const prediction = page.locator('.race-prediction-card');
     const history = page.locator('.race-history-brief');
-    await expect(prediction.getByRole('status', { name: '正在加载冠军预测' })).toBeVisible();
+    await expect(prediction.getByRole('status', { name: '正在加载分站胜者预测' })).toBeVisible();
     await expect(history.locator('.loading-indicator')).toBeVisible();
     await expect(prediction.locator('.loading-indicator')).toHaveCSS('animation-name', 'none');
     await expect(page.locator('.ant-skeleton, .timing-beacon__track, .timing-beacon__stages')).toHaveCount(0);

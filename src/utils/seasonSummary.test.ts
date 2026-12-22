@@ -35,6 +35,15 @@ const constructors = [
 ] satisfies ConstructorStanding[];
 
 describe('buildSeasonSummary', () => {
+  it('advances on race day only after a GP win is reflected in that round', () => {
+    const calendar = [{ ...race('1', '2026-03-01'), time: '04:00:00Z' }, race('2', '2026-04-01')];
+    const after = new Date('2026-03-01T10:00:00Z');
+    const table = drivers.map(row => ({ ...row, wins: '0', standingsSnapshot: { season: '2026', round: '1' } }));
+    expect(buildSeasonSummary(calendar, table, [], after).completedRounds).toBe(0);
+    table[0].wins = '1';
+    expect(buildSeasonSummary(calendar, table, [], after).completedRounds).toBe(1);
+  });
+
   it('derives progress, leaders, gaps, and the latest completed round', () => {
     const summary = buildSeasonSummary(
       [race('1', '2026-03-01'), race('2', '2026-04-01'), race('3', '2026-06-01')],

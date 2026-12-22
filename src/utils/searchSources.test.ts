@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { mergeSearchSources } from './searchSources';
+import type { Constructor, DriverStanding, Race } from '@/types';
+import { mergeSearchSources, mergeSeasonSearchSources } from './searchSources';
 import { buildSearchIndex, searchIndex, type SearchSources } from './search';
 
 const empty: SearchSources = { drivers: [], constructors: [], circuits: [], races: [] };
@@ -17,6 +18,82 @@ const upstream: SearchSources = {
     { driver_id: 'tornaco', first_name: 'Charles', last_name: 'de Tornaco', nationality: 'Belgian', date_of_birth: '1927-06-07' },
   ],
 };
+
+describe('live season search sources', () => {
+  it('keeps the 2024 RB archive separate from the current Racing Bulls record', () => {
+    const result = mergeSeasonSearchSources({ ...empty, constructors: [
+      { constructor_id: 'rb', name: 'RB' }, { constructor_id: 'racing_bulls', name: 'Racing Bulls' },
+    ] }, '2026', [], [{
+      Constructor: { constructorId: 'rb', name: 'Racing Bulls', nationality: 'Italian', url: '' },
+      points: '34', wins: '0', position: '5', positionText: '5',
+    }], []);
+    expect(result.constructors).toHaveLength(2);
+    expect(result.constructors[0].name).toBe('RB');
+    expect(result.constructors[1]).toMatchObject({ constructor_id: 'racing_bulls', nationality: 'Italian' });
+  });
+  const archive = {
+    ...database,
+    constructors: [{ constructor_id: 'ferrari', name: 'Scuderia Ferrari' }],
+    circuits: [{ circuit_id: 'melbourne', name: 'Melbourne' }],
+    races: [
+      { season: 2025, round: 1, race_name: 'Old race name' },
+      { season: 2026, round: 1, race_name: 'Wrong race name' },
+      { season: 2026, round: 2, race_name: 'Cancelled race' },
+    ],
+  };
+  const team: Constructor = { constructorId: 'ferrari', name: 'Ferrari', nationality: 'Italian', url: '' };
+  const entrant: DriverStanding = {
+    standingsSnapshot: { season: '2026', round: '1' },
+    Driver: {
+      driverId: 'leclerc', givenName: 'Charles', familyName: 'Leclerc', code: 'LEC', permanentNumber: '16',
+      nationality: 'Monegasque', dateOfBirth: '1997-10-16', url: '',
+    },
+    position: '1', positionText: '1', points: '25', wins: '1', Constructors: [team],
+  };
+  const race: Race = {
+    season: '2026', round: '1', raceName: 'Australian Grand Prix', url: '', date: '2026-03-08', calendarTotal: 1,
+    Circuit: {
+      circuitId: 'albert_park', circuitName: 'Albert Park Grand Prix Circuit', url: '',
+      Location: { lat: '', long: '', locality: 'Melbourne', country: 'Australia' },
+    },
+  };
+
+  it('takes current metadata and calendar changes while keeping archive IDs, names and past seasons searchable', () => {
+    const merged = mergeSeasonSearchSources(archive, '2026', [entrant], [], [race]);
+    expect(merged.races.map(row => row.race_name)).toEqual(['Old race name', 'Australian Grand Prix']);
+    expect(merged.drivers).toHaveLength(2);
+    expect(merged.constructors).toHaveLength(1);
+    expect(merged.circuits).toHaveLength(1);
+    const index = buildSearchIndex(merged);
+    expect(searchIndex(index, 'LEC')[0].items[0]).toMatchObject({
+      badge: '#16 LEC', route: '/history/drivers/charles_leclerc',
+    });
+    expect(searchIndex(index, 'scuderia ferrari')[0].items[0]).toMatchObject({
+      title: 'Ferrari', route: '/history/constructors/ferrari',
+    });
+    expect(searchIndex(index, 'Albert Park', { filterType: 'circuit' })[0].items[0].route).toBe('/circuits/melbourne');
+    expect(searchIndex(index, '2026 墨尔本站')[0].items[0].route).toBe('/races/1/info?season=2026');
+    expect(archive.races).toHaveLength(3);
+  });
+
+  it('can add a new driver and team independently when the other season resources are unavailable', () => {
+    const merged = mergeSeasonSearchSources(empty, '2026', [entrant], [], []);
+    expect(merged.drivers[0].driver_id).toBe('leclerc');
+    expect(merged.constructors[0].constructor_id).toBe('ferrari');
+    expect(mergeSeasonSearchSources(empty, '2026', [], [{
+      position: '1', positionText: '1', points: '25', wins: '1', Constructor: team,
+    }], []).constructors[0].constructor_id).toBe('ferrari');
+  });
+
+  it('ignores a mixed calendar or wrong-year standings and preserves the archive while unavailable', () => {
+    expect(mergeSeasonSearchSources(archive, '2026', [], [], [])).toBe(archive);
+    expect(mergeSeasonSearchSources(archive, '2026', [
+      { ...entrant, standingsSnapshot: { season: '2025', round: '22' } },
+    ], [], [race, { ...race, season: '2025' }])).toBe(archive);
+    const partial = mergeSeasonSearchSources(archive, '2026', [], [], [{ ...race, calendarTotal: undefined }]);
+    expect(partial.races.map(row => row.race_name)).toEqual(['Old race name', 'Australian Grand Prix', 'Cancelled race']);
+  });
+});
 
 describe('search source identity reconciliation', () => {
   it('reproduces the screenshot and keeps one database-backed result per driver', () => {

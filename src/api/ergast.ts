@@ -4,6 +4,9 @@ import {
   mapDriverHistorySummary,
 } from '@/api/historySummaries';
 import { logger } from '@/utils/logger';
+import { getCountableChampionshipSeasons } from '@/utils/championship';
+import { confirmCareerLeaders } from '@/api/careerTitles';
+import { getDefaultCurrentSeason, getSeasonCacheDuration } from '@/utils/currentSeason';
 import { validateOrWarn } from '@/api/validation';
 import { RaceSchema } from '@/api/schemas';
 import { withRetry } from '@/utils/withRetry';
@@ -291,16 +294,33 @@ export const seasonApi = {
 
 };
 
-let allSeasonIdsPromise: Promise<string[]> | null = null;
-const driverStandingBySeasonAndIdCache = new Map<string, Promise<DriverStanding | null>>();
-const constructorStandingsBySeasonCache = new Map<string, Promise<ConstructorStanding[]>>();
-const driverCareerStandingsCache = new Map<string, Promise<DriverCareerStandingList[]>>();
-const constructorCareerStandingsCache = new Map<string, Promise<ConstructorCareerStandingList[]>>();
-const driverCareerRaceResultsCache = new Map<string, Promise<Race[]>>();
-const constructorCareerRaceResultsCache = new Map<string, Promise<Race[]>>();
-const driverSeasonRaceResultsCache = new Map<string, Promise<Race[]>>();
-const constructorSeasonRaceResultsCache = new Map<string, Promise<Race[]>>();
-const seasonSprintResultsCache = new Map<string, Promise<Race[]>>();
+// Share concurrent reads and route preloads, without pinning the first response
+// for a whole browser session (including empty, pre-race classifications).
+class ResultCache<T> {
+  private entries = new Map<string, { expires: number; request: Promise<T> }>();
+
+  load(key: string, fetcher: () => Promise<T>, season = getDefaultCurrentSeason()): Promise<T> {
+    const cached = this.entries.get(key);
+    if (cached && cached.expires > Date.now()) return cached.request;
+    const request = fetcher().catch(error => {
+      if (this.entries.get(key)?.request === request) this.entries.delete(key);
+      throw error;
+    });
+    this.entries.set(key, { expires: Date.now() + getSeasonCacheDuration(season), request });
+    return request;
+  }
+}
+
+const seasonIds = new ResultCache<string[]>();
+const driverStandingBySeasonAndIdCache = new ResultCache<DriverStanding | null>();
+const constructorStandingsBySeasonCache = new ResultCache<ConstructorStanding[]>();
+const driverCareerStandingsCache = new ResultCache<DriverCareerStandingList[]>();
+const constructorCareerStandingsCache = new ResultCache<ConstructorCareerStandingList[]>();
+const driverCareerRaceResultsCache = new ResultCache<Race[]>();
+const constructorCareerRaceResultsCache = new ResultCache<Race[]>();
+const driverSeasonRaceResultsCache = new ResultCache<Race[]>();
+const constructorSeasonRaceResultsCache = new ResultCache<Race[]>();
+const seasonSprintResultsCache = new ResultCache<Race[]>();
 const STANDINGS_BATCH_SIZE = 6;
 const DRIVER_HISTORY_BATCH_SIZE = 2;
 const RESULTS_PAGE_LIMIT = 100;
@@ -308,67 +328,32 @@ const RATE_LIMIT_RETRY_DELAYS_MS = [250, 600, 1200, 2400];
 const BETWEEN_BATCH_DELAY_MS = 180;
 
 function getCachedSeasonRaceResults(
-  cache: Map<string, Promise<Race[]>>,
+  cache: ResultCache<Race[]>,
   cacheKey: string,
   loader: () => Promise<Race[]>,
 ): Promise<Race[]> {
-  const cached = cache.get(cacheKey);
-  if (cached) {
-    return cached;
-  }
-
-  const request = loader().catch((error) => {
-    cache.delete(cacheKey);
-    throw error;
-  });
-  cache.set(cacheKey, request);
-  return request;
+  return cache.load(cacheKey, loader, cacheKey.split(':')[0]);
 }
 
-async function getAllSeasonIds(): Promise<string[]> {
-  if (!allSeasonIdsPromise) {
-    allSeasonIdsPromise = seasonApi.getAllSeasons(100)
-      .then((seasons) => seasons.map((season) => season.season))
-      .catch((error) => {
-        allSeasonIdsPromise = null;
-        throw error;
-      });
-  }
-
-  return allSeasonIdsPromise;
+function getAllSeasonIds(): Promise<string[]> {
+  return seasonIds.load('seasons', async () => (await seasonApi.getAllSeasons(100)).map(row => row.season));
 }
 
 function getCachedConstructorStandingsBySeason(season: string): Promise<ConstructorStanding[]> {
-  if (!constructorStandingsBySeasonCache.has(season)) {
-    const request = getStandingsWithRetry(() => seasonApi.getConstructorStandings(season)).catch((error) => {
-      constructorStandingsBySeasonCache.delete(season);
-      throw error;
-    });
-    constructorStandingsBySeasonCache.set(season, request);
-  }
-
-  return constructorStandingsBySeasonCache.get(season)!;
+  return constructorStandingsBySeasonCache.load(season,
+    () => getStandingsWithRetry(() => seasonApi.getConstructorStandings(season)), season);
 }
 
 function getCachedDriverStandingBySeasonAndId(
   season: string,
   driverId: string,
 ): Promise<DriverStanding | null> {
-  const cacheKey = `${season}|${driverId}`;
-  if (!driverStandingBySeasonAndIdCache.has(cacheKey)) {
-    const request = getStandingsWithRetry(async () => {
-      const response = await ergastApi.get<never, ErgastResponse<never>>(
-        `/${season}/drivers/${driverId}/driverStandings.json`,
-      );
-      return response.MRData.StandingsTable?.StandingsLists[0]?.DriverStandings?.[0] || null;
-    }).catch((error) => {
-      driverStandingBySeasonAndIdCache.delete(cacheKey);
-      throw error;
-    });
-    driverStandingBySeasonAndIdCache.set(cacheKey, request);
-  }
-
-  return driverStandingBySeasonAndIdCache.get(cacheKey)!;
+  return driverStandingBySeasonAndIdCache.load(season + '|' + driverId, () => getStandingsWithRetry(async () => {
+    const response = await ergastApi.get<never, ErgastResponse<never>>(
+      `/${season}/drivers/${driverId}/driverStandings.json`,
+    );
+    return response.MRData.StandingsTable?.StandingsLists[0]?.DriverStandings?.[0] || null;
+  }), season);
 }
 
 function sleep(ms: number): Promise<void> {
@@ -527,15 +512,7 @@ async function getDriverCareerStandings(
     normalizeIdentifierToken(params.familyName),
   ].join('|');
 
-  if (!driverCareerStandingsCache.has(cacheKey)) {
-    const request = loadDriverCareerStandings(params).catch((error) => {
-      driverCareerStandingsCache.delete(cacheKey);
-      throw error;
-    });
-    driverCareerStandingsCache.set(cacheKey, request);
-  }
-
-  return driverCareerStandingsCache.get(cacheKey)!;
+  return driverCareerStandingsCache.load(cacheKey, () => loadDriverCareerStandings(params));
 }
 
 async function loadDriverCareerStandings(
@@ -590,15 +567,7 @@ async function getConstructorCareerStandings(
 ): Promise<ConstructorCareerStandingList[]> {
   const cacheKey = normalizeIdentifierToken(constructorId);
 
-  if (!constructorCareerStandingsCache.has(cacheKey)) {
-    const request = loadConstructorCareerStandings(constructorId).catch((error) => {
-      constructorCareerStandingsCache.delete(cacheKey);
-      throw error;
-    });
-    constructorCareerStandingsCache.set(cacheKey, request);
-  }
-
-  return constructorCareerStandingsCache.get(cacheKey)!;
+  return constructorCareerStandingsCache.load(cacheKey, () => loadConstructorCareerStandings(constructorId));
 }
 
 async function loadConstructorCareerStandings(
@@ -721,7 +690,7 @@ export const driverApi = {
   // Total championship-winning seasons for a driver.
   getDriverChampionshipCount: async (driverId: string): Promise<number> => {
     const standings = await driverApi.getDriverCareer(driverId);
-    return standings.filter((standing) => standing.DriverStandings?.[0]?.position === '1').length;
+    return getCountableChampionshipSeasons(await verifiedDriverHistory(standings), 'driver').length;
   },
 
   // Total career points for a driver.
@@ -780,7 +749,7 @@ export const constructorApi = {
   // Total championship-winning seasons for a constructor.
   getConstructorChampionshipCount: async (constructorId: string): Promise<number> => {
     const standings = await getConstructorCareerStandings(constructorId);
-    return standings.filter((standing) => standing.ConstructorStandings?.[0]?.position === '1').length;
+    return getCountableChampionshipSeasons(await verifiedConstructorHistory(standings), 'constructor').length;
   },
 
   // Total career points for a constructor.
@@ -901,29 +870,13 @@ function extractBestFinishSummary(races: Race[]): BestFinishSummary | null {
 async function getDriverCareerRaceResults(driverId: string): Promise<Race[]> {
   const cacheKey = normalizeIdentifierToken(driverId);
 
-  if (!driverCareerRaceResultsCache.has(cacheKey)) {
-    const request = loadPaginatedRaceResults(`/drivers/${driverId}/results.json`).catch((error) => {
-      driverCareerRaceResultsCache.delete(cacheKey);
-      throw error;
-    });
-    driverCareerRaceResultsCache.set(cacheKey, request);
-  }
-
-  return driverCareerRaceResultsCache.get(cacheKey)!;
+  return driverCareerRaceResultsCache.load(cacheKey, () => loadPaginatedRaceResults(`/drivers/${driverId}/results.json`));
 }
 
 async function getConstructorCareerRaceResults(constructorId: string): Promise<Race[]> {
   const cacheKey = normalizeIdentifierToken(constructorId);
 
-  if (!constructorCareerRaceResultsCache.has(cacheKey)) {
-    const request = loadPaginatedRaceResults(`/constructors/${constructorId}/results.json`).catch((error) => {
-      constructorCareerRaceResultsCache.delete(cacheKey);
-      throw error;
-    });
-    constructorCareerRaceResultsCache.set(cacheKey, request);
-  }
-
-  return constructorCareerRaceResultsCache.get(cacheKey)!;
+  return constructorCareerRaceResultsCache.load(cacheKey, () => loadPaginatedRaceResults(`/constructors/${constructorId}/results.json`));
 }
 
 export function mapDriverSeasonHistory(standingsLists: DriverCareerStandingList[]): DriverSeasonHistoryItem[] {
@@ -971,16 +924,26 @@ export function mapConstructorSeasonHistory(standingsLists: ConstructorCareerSta
   return sortSeasonsDescending(seasons);
 }
 
+function verifiedDriverHistory(rows: DriverCareerStandingList[]) {
+  return confirmCareerLeaders(mapDriverSeasonHistory(rows), 'driver',
+    item => rows.find(row => row.season === item.season)?.DriverStandings[0]?.Driver.driverId);
+}
+
+function verifiedConstructorHistory(rows: ConstructorCareerStandingList[]) {
+  return confirmCareerLeaders(mapConstructorSeasonHistory(rows), 'constructor',
+    item => rows.find(row => row.season === item.season)?.ConstructorStandings[0]?.Constructor.constructorId);
+}
+
 function buildCareerSummary(params: {
   raceCount: number;
   poleCount: number;
   podiumCount: number;
-  seasons: Array<{ position: string; points: number; wins: number }>;
+  kind: 'driver' | 'constructor';
+  seasons: ConstructorSeasonHistoryItem[];
   winCount?: number;
-  championshipCount?: number;
   totalPoints?: number;
 }): HistoryCareerSummary {
-  const championshipCount = params.championshipCount ?? params.seasons.filter((season) => season.position === '1').length;
+  const championshipCount = getCountableChampionshipSeasons(params.seasons, params.kind).length;
   const totalPoints = params.totalPoints ?? params.seasons.reduce((total, season) => total + season.points, 0);
   const winCount = params.winCount ?? params.seasons.reduce((total, season) => total + season.wins, 0);
 
@@ -1115,7 +1078,10 @@ export const historyApi = {
     const standings = response.MRData.StandingsTable?.StandingsLists || [];
     const driverCounts: Record<string, { count: number; driver: Driver }> = {};
 
-    standings.forEach((standingList) => {
+    const candidates = await confirmCareerLeaders(standings.map(row => ({
+      ...row, position: row.DriverStandings?.[0]?.position,
+    })), 'driver', row => row.DriverStandings?.[0]?.Driver.driverId);
+    getCountableChampionshipSeasons(candidates, 'driver').forEach((standingList) => {
       if (standingList.DriverStandings && standingList.DriverStandings[0]) {
         const driver = standingList.DriverStandings[0].Driver;
         const driverId = driver.driverId;
@@ -1145,7 +1111,10 @@ export const historyApi = {
     const standings = response.MRData.StandingsTable?.StandingsLists || [];
     const constructorCounts: Record<string, { count: number; constructor: Constructor }> = {};
 
-    standings.forEach((standingList) => {
+    const candidates = await confirmCareerLeaders(standings.map(row => ({
+      ...row, position: row.ConstructorStandings?.[0]?.position,
+    })), 'constructor', row => row.ConstructorStandings?.[0]?.Constructor.constructorId);
+    getCountableChampionshipSeasons(candidates, 'constructor').forEach((standingList) => {
       if (standingList.ConstructorStandings && standingList.ConstructorStandings[0]) {
         const constructor = standingList.ConstructorStandings[0].Constructor;
         const constructorId = constructor.constructorId;
@@ -1187,7 +1156,7 @@ export const historyApi = {
       }
     }
 
-    const seasons = mapDriverSeasonHistory(standingsLists);
+    const seasons = await verifiedDriverHistory(standingsLists);
     const latestSeason = seasons[0];
     const careerRaces = await getDriverCareerRaceResults(resolvedDriverId).catch(() => []);
 
@@ -1233,12 +1202,11 @@ export const historyApi = {
       return null;
     }
 
-    const [raceCountResult, poleCountResult, podiumCountResult, winCountResult, championshipCountResult, totalPointsResult, bestFinishResult] = await Promise.allSettled([
+    const [raceCountResult, poleCountResult, podiumCountResult, winCountResult, totalPointsResult, bestFinishResult] = await Promise.allSettled([
       driverApi.getDriverRaceCount(resolvedDriverId),
       driverApi.getDriverPoleCount(resolvedDriverId),
       driverApi.getDriverPodiumCount(resolvedDriverId),
       driverApi.getDriverWinCount(resolvedDriverId),
-      driverApi.getDriverChampionshipCount(resolvedDriverId),
       driverApi.getDriverTotalPoints(resolvedDriverId),
       Promise.resolve(extractBestFinishSummary(careerRaces)),
     ]);
@@ -1253,6 +1221,7 @@ export const historyApi = {
       recentConstructorName: latestSeason?.constructorName || '',
       recentConstructorId: latestSeason?.constructorId || '',
       careerSummary: buildCareerSummary({
+        kind: 'driver',
         raceCount: raceCountResult.status === 'fulfilled' && raceCountResult.value > 0
           ? raceCountResult.value
           : (resultSummary.raceCount || fallbackRaceCount),
@@ -1264,7 +1233,6 @@ export const historyApi = {
         winCount: winCountResult.status === 'fulfilled' && winCountResult.value > 0
           ? winCountResult.value
           : resultSummary.winCount,
-        championshipCount: championshipCountResult.status === 'fulfilled' ? championshipCountResult.value : undefined,
         totalPoints: totalPointsResult.status === 'fulfilled' && totalPointsResult.value > 0
           ? totalPointsResult.value
           : resultSummary.totalPoints,
@@ -1283,7 +1251,7 @@ export const historyApi = {
     const supabaseApi = await getSupabaseApi();
     const constructorInfo = await supabaseApi.constructors.getById(constructorId);
     const standingsLists = await getConstructorCareerStandings(constructorId);
-    const seasons = mapConstructorSeasonHistory(standingsLists);
+    const seasons = await verifiedConstructorHistory(standingsLists);
 
     const baseProfile = constructorInfo
       ? mapSupabaseConstructorHistoryProfile(constructorInfo)
@@ -1298,11 +1266,10 @@ export const historyApi = {
       return null;
     }
 
-    const [raceCountResult, poleCountResult, winCountResult, championshipCountResult, totalPointsResult, bestFinishResult] = await Promise.allSettled([
+    const [raceCountResult, poleCountResult, winCountResult, totalPointsResult, bestFinishResult] = await Promise.allSettled([
       constructorApi.getConstructorRaceCount(constructorId),
       constructorApi.getConstructorPoleCount(constructorId),
       constructorApi.getConstructorWinCount(constructorId),
-      constructorApi.getConstructorChampionshipCount(constructorId),
       constructorApi.getConstructorTotalPoints(constructorId),
       getConstructorCareerRaceResults(constructorId).then(extractBestFinishSummary),
     ]);
@@ -1310,6 +1277,7 @@ export const historyApi = {
     return {
       ...baseProfile,
       careerSummary: buildCareerSummary({
+        kind: 'constructor',
         raceCount: raceCountResult.status === 'fulfilled'
           ? raceCountResult.value
           : (constructorInfo?.total_race_entries || 0),
@@ -1319,7 +1287,6 @@ export const historyApi = {
         podiumCount: constructorInfo?.total_podiums || 0,
         seasons,
         winCount: winCountResult.status === 'fulfilled' ? winCountResult.value : undefined,
-        championshipCount: championshipCountResult.status === 'fulfilled' ? championshipCountResult.value : undefined,
         totalPoints: totalPointsResult.status === 'fulfilled' ? totalPointsResult.value : undefined,
       }),
       bestRaceFinish: bestFinishResult.status === 'fulfilled' ? bestFinishResult.value : null,

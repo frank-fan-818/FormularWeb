@@ -158,7 +158,7 @@ const InnerLayout = () => {
           <div className="race-command-snapshot" aria-label="比赛关键数据">
             {insights.winner ? (
               <div className="race-command-stat is-primary">
-                <span>冠军</span>
+                <span>分站胜者</span>
                 <strong>{insights.winner.Driver.givenName} {insights.winner.Driver.familyName}</strong>
               </div>
             ) : null}

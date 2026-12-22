@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["node", "vite/client"]
+  },
+  "include": [
+    "scripts/sync-post-race-history.ts",
+    "scripts/audit-and-backfill-derived-data.ts",
+    "scripts/backfill-history-summaries.ts"
+  ],
+  "references": []
+}

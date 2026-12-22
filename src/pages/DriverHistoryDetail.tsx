@@ -1,5 +1,4 @@
 import { formatNationality } from '@/utils/formatNationality';
-import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Button, Card, Empty, Tag } from 'antd';
 import { TimingBeacon } from '@/components/loading/TimingBeacon';
@@ -12,11 +11,9 @@ import {
 } from '@ant-design/icons';
 import DocumentHead from '@/components/DocumentHead';
 import { formatDateOnly } from '@/utils/dateTime';
-import { seasonApi } from '@/api/ergast';
-import { historyProfilesApi } from '@/api/historyProfiles';
-import type { BestFinishSummary, DriverHistoryProfile } from '@/types';
-import { canCountChampionshipSeason, getCountableChampionshipSeasons } from '@/utils/championship';
-import { isSeasonComplete } from '@/utils/seasonCompletion';
+import { useDriverHistoryProfile } from '@/hooks/useHistoryProfile';
+import type { BestFinishSummary } from '@/types';
+import { getCountableChampionshipSeasons } from '@/utils/championship';
 import { getTeamColor } from '@/utils/teamColors';
 import './HistoryDetail.css';
 
@@ -42,53 +39,12 @@ function formatBestFinish(summary: BestFinishSummary | null | undefined): string
 const DriverHistoryDetail = () => {
   const { driverId } = useParams<{ driverId: string }>();
   const navigate = useNavigate();
-  const [driver, setDriver] = useState<DriverHistoryProfile | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [isLatestSeasonComplete, setIsLatestSeasonComplete] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    const loadDriverHistory = async () => {
-      if (!driverId) {
-        setDriver(null);
-        setLoading(false);
-        return;
-      }
-
-      setLoading(true);
-
-      try {
-        const profile = await historyProfilesApi.getDriverHistoryProfile(driverId);
-        if (!cancelled) {
-          setDriver(profile);
-        }
-      } catch {
-        if (!cancelled) {
-          setDriver(null);
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      }
-    };
-
-    void loadDriverHistory();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [driverId]);
-
+  const { profile: driver, loading } = useDriverHistoryProfile(driverId);
   const seasons = driver?.seasons || [];
   const firstSeason = seasons.length > 0 ? seasons[seasons.length - 1] : null;
   const latestSeason = seasons[0] || null;
-  const latestSeasonPosition = latestSeason?.position;
-  const latestSeasonYear = latestSeason?.season;
-  const latestSeasonCanBeChampion = latestSeason?.position === '1' ? isLatestSeasonComplete : true;
   const bestFinish = driver?.bestRaceFinish;
-  const championshipSeasons = getCountableChampionshipSeasons(seasons, latestSeason, latestSeasonCanBeChampion);
+  const championshipSeasons = getCountableChampionshipSeasons(seasons, 'driver');
   const championshipSeasonLabels = championshipSeasons.map((season) => season.season);
   const accentColor = driver?.recentConstructorId ? getTeamColor(driver.recentConstructorId) : '#FF1801';
   const accentStyle = { ['--history-accent' as string]: accentColor };
@@ -96,34 +52,6 @@ const DriverHistoryDetail = () => {
     formatNationality(driver?.nationality),
     driver?.dateOfBirth ? formatDateOnly(driver.dateOfBirth) : '',
   ].filter(Boolean);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    const loadLatestSeasonStatus = async () => {
-      if (!latestSeasonYear || latestSeasonPosition !== '1') {
-        setIsLatestSeasonComplete(true);
-        return;
-      }
-
-      try {
-        const races = await seasonApi.getSeasonRaces(latestSeasonYear);
-        if (!cancelled) {
-          setIsLatestSeasonComplete(isSeasonComplete(races));
-        }
-      } catch {
-        if (!cancelled) {
-          setIsLatestSeasonComplete(false);
-        }
-      }
-    };
-
-    void loadLatestSeasonStatus();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [latestSeasonPosition, latestSeasonYear]);
 
   if (!loading && !driver) {
     return (
@@ -274,7 +202,7 @@ const DriverHistoryDetail = () => {
               <>
                 <div className="history-mobile-season-list">
                   {seasons.map((season) => {
-                    const isChampion = canCountChampionshipSeason(season, latestSeason, latestSeasonCanBeChampion);
+                    const isChampion = championshipSeasons.includes(season);
                     const isLatest = season.season === latestSeason?.season;
                     const swatchColor = season.constructorId ? getTeamColor(season.constructorId) : accentColor;
 
@@ -330,7 +258,7 @@ const DriverHistoryDetail = () => {
                     </thead>
                     <tbody>
                       {seasons.map((season) => {
-                        const isChampion = canCountChampionshipSeason(season, latestSeason, latestSeasonCanBeChampion);
+                        const isChampion = championshipSeasons.includes(season);
                         const isLatest = season.season === latestSeason?.season;
                         const swatchColor = season.constructorId ? getTeamColor(season.constructorId) : accentColor;
 

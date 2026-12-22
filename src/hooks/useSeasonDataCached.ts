@@ -2,6 +2,7 @@ import { useCallback } from 'react';
 import { seasonApi } from '@/api/season';
 import { getSeasonCacheDuration, isActiveSeason } from '@/utils/currentSeason';
 import { useCachedData } from './useCachedData';
+import { useActiveSeasonRefresh } from './useActiveSeasonRefresh';
 import type { ConstructorStanding, DriverStanding, Race, Season } from '@/types';
 
 interface ResourceState {
@@ -29,34 +30,39 @@ interface ConstructorState extends ResourceState { constructorStandings: Constru
 interface RaceState extends ResourceState { races: Race[] }
 interface SeasonsState extends ResourceState { seasons: Season[] }
 
-export function useDriverStandingsCached(season: string): DriverState {
+export function useDriverStandingsCached(season: string, enabled = true, refreshOnMount = isActiveSeason(season)): DriverState {
   const fetchData = useCallback((signal?: AbortSignal) => seasonApi.getDriverStandings(season, signal), [season]);
   const state = useCachedData(fetchData, {
     cacheKey: `driver-standings-${season}`,
     cacheDuration: getSeasonCacheDuration(season),
-    refreshOnMount: isActiveSeason(season),
+    enabled,
+    refreshOnMount,
   });
+  useActiveSeasonRefresh(season, state.refetch, enabled);
   return { ...state, driverStandings: state.data ?? [] };
 }
 
-export function useConstructorStandingsCached(season: string): ConstructorState {
+export function useConstructorStandingsCached(season: string, enabled = true, refreshOnMount = isActiveSeason(season)): ConstructorState {
   const fetchData = useCallback((signal?: AbortSignal) => seasonApi.getConstructorStandings(season, signal), [season]);
   const state = useCachedData(fetchData, {
     cacheKey: `constructor-standings-${season}`,
     cacheDuration: getSeasonCacheDuration(season),
-    refreshOnMount: isActiveSeason(season),
+    enabled,
+    refreshOnMount,
   });
+  useActiveSeasonRefresh(season, state.refetch, enabled);
   return { ...state, constructorStandings: state.data ?? [] };
 }
 
-export function useSeasonRacesCached(season: string, enabled = true): RaceState {
+export function useSeasonRacesCached(season: string, enabled = true, refreshOnMount = isActiveSeason(season)): RaceState {
   const fetchData = useCallback((signal?: AbortSignal) => seasonApi.getSeasonRaces(season, signal), [season]);
   const state = useCachedData(fetchData, {
     cacheKey: `season-races-${season}`,
     cacheDuration: getSeasonCacheDuration(season),
     enabled,
-    refreshOnMount: isActiveSeason(season),
+    refreshOnMount,
   });
+  useActiveSeasonRefresh(season, state.refetch, enabled);
   return { ...state, races: state.data ?? [] };
 }
 

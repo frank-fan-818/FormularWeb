@@ -8,9 +8,9 @@ import { TimingBeacon, ChartLoadingBeacon } from '@/components/loading/TimingBea
 import { formatDateOnly } from '@/utils/dateTime';
 import type { TooltipComponentFormatterCallbackParams } from 'echarts';
 import { driverApi, seasonApi } from '@/api/ergast';
-import { historyProfilesApi } from '@/api/historyProfiles';
+import { useDriverHistoryProfile } from '@/hooks/useHistoryProfile';
 import { supabaseApi } from '@/api/supabase';
-import { useDriverStandingsCached, useSeasonRacesCached } from '@/hooks';
+import { useDriverStandingsCached } from '@/hooks';
 import { usePointsComparison } from '@/hooks/usePointsComparison';
 import { PointsComparisonButton, PointsComparisonControls } from '@/components/charts/PointsComparisonControls';
 import { getComparisonChartOption } from '@/utils/pointsComparison';
@@ -18,14 +18,13 @@ import { formatShortRaceName } from '@/utils/raceDisplayName';
 import { useAppStore } from '@/store';
 import type {
   BestFinishSummary,
-  DriverHistoryProfile,
   DriverStanding,
   Race,
   Result,
   SupabaseDriverDetailRow,
 } from '@/types';
-import { canCountChampionshipSeason, getCountableChampionshipSeasons } from '@/utils/championship';
-import { isSeasonComplete } from '@/utils/seasonCompletion';
+import { getCountableChampionshipSeasons } from '@/utils/championship';
+import { matchArchiveDriver } from '@/utils/liveHistory';
 import { getTeamColor } from '@/utils/teamColors';
 import { DriverProfileHero } from '@/components/drivers/DriverProfileHero';
 import { resolveDriverProfileIdentity } from '@/utils/driverDetails';
@@ -63,8 +62,8 @@ const TEXT = {
   pointsTrend: '\u8d5b\u5b63\u79ef\u5206\u8d70\u52bf',
   noTrendData: '\u6682\u65e0\u8d5b\u5b63\u79ef\u5206\u8d70\u52bf\u6570\u636e\u3002',
   careerStats: '\u5386\u53f2\u751f\u6daf\u6982\u89c8',
-  loadingCareerStats: '\u6b63\u5728\u52a0\u8f7d\u5386\u53f2 summary...',
-  loadedCareerStats: '\u5386\u53f2 summary \u5df2\u52a0\u8f7d\u3002',
+  loadingCareerStats: '正在加载生涯统计…',
+  loadedCareerStats: '已加载历史档案',
   historyUnavailable: '\u6682\u672a\u83b7\u53d6\u5230\u5386\u53f2\u8d5b\u5b63\u6863\u6848\u3002',
   raceEntries: '\u53c2\u8d5b\u573a\u6b21',
   raceStarts: '正赛出场',
@@ -212,16 +211,16 @@ const DriverDetail = () => {
   const navigate = useNavigate();
   const currentSeason = useAppStore((state) => state.currentSeason);
   const { driverStandings, loading: seasonLoading } = useDriverStandingsCached(currentSeason);
-  const { races: currentSeasonRaces } = useSeasonRacesCached(currentSeason);
   const showHistoryOverview = location.pathname.startsWith('/history/drivers/');
 
   const [driver, setDriver] = useState<DriverProfile | null>(null);
-  const [driverHistory, setDriverHistory] = useState<DriverHistoryProfile | null>(null);
+  const { profile: driverHistory, loading: historyLoading } = useDriverHistoryProfile(
+    showHistoryOverview ? driverId : undefined, currentSeason, driverStandings,
+  );
   const [seasonRaceResults, setSeasonRaceResults] = useState<Race[]>([]);
   const [seasonSprintResults, setSeasonSprintResults] = useState<Race[]>([]);
   const [loading, setLoading] = useState(false);
   const [seasonResultsLoading, setSeasonResultsLoading] = useState(false);
-  const [historyLoading, setHistoryLoading] = useState(false);
   const [chartHeight, setChartHeight] = useState(400);
   const [isMobile, setIsMobile] = useState(false);
   const [chartScale, setChartScale] = useState(1);
@@ -230,7 +229,9 @@ const DriverDetail = () => {
   const chartContainerRef = useRef<HTMLDivElement>(null);
   const touchStartRef = useRef<{ distance: number; scale: number } | null>(null);
 
-  const currentStanding = driverId ? findStandingByDriverId(driverStandings, driverId) : null;
+  const currentStanding = showHistoryOverview
+    ? (driverHistory && matchArchiveDriver(driverHistory, driverStandings)) || null
+    : driverId ? findStandingByDriverId(driverStandings, driverId) : null;
   const comparison = usePointsComparison('driver', currentSeason,
     currentStanding?.Driver.driverId || resolvedDriverId || driverId || '',
     driverStandings.map(standing => ({
@@ -241,8 +242,7 @@ const DriverDetail = () => {
   const historySeasons = driverHistory?.seasons || [];
   const firstSeason = historySeasons.length > 0 ? historySeasons[historySeasons.length - 1] : null;
   const latestSeason = historySeasons[0] || null;
-  const latestSeasonCanBeChampion = latestSeason?.season === currentSeason ? isSeasonComplete(currentSeasonRaces) : true;
-  const championshipSeasons = getCountableChampionshipSeasons(historySeasons, latestSeason, latestSeasonCanBeChampion);
+  const championshipSeasons = getCountableChampionshipSeasons(historySeasons, 'driver');
   const teamColor = currentStanding?.Constructors[0]?.constructorId
     ? getTeamColor(currentStanding.Constructors[0].constructorId)
     : (driverHistory?.recentConstructorId ? getTeamColor(driverHistory.recentConstructorId) : '#1890ff');
@@ -367,7 +367,8 @@ const DriverDetail = () => {
     const loadPrimaryData = async () => {
       const [baseDriverResult, resolvedDriverIdResult] = await Promise.allSettled([
         resolveSupabaseDriverProfile(driverId, currentStanding),
-        resolveErgastDriverId(driverId, currentSeason, currentStanding),
+        showHistoryOverview ? currentStanding?.Driver.driverId || driverId
+          : resolveErgastDriverId(driverId, currentSeason, currentStanding),
       ]);
 
       if (cancelled) {
@@ -410,41 +411,7 @@ const DriverDetail = () => {
     return () => {
       cancelled = true;
     };
-  }, [currentSeason, currentStanding, driverId, seasonLoading]);
-
-  useEffect(() => {
-    if (!driverId || !showHistoryOverview) {
-      setDriverHistory(null);
-      setHistoryLoading(false);
-      return;
-    }
-
-    let cancelled = false;
-    setHistoryLoading(true);
-
-    const loadHistorySummary = async () => {
-      try {
-        const profile = await historyProfilesApi.getDriverHistoryProfile(driverId);
-        if (!cancelled) {
-          setDriverHistory(profile);
-        }
-      } catch {
-        if (!cancelled) {
-          setDriverHistory(null);
-        }
-      } finally {
-        if (!cancelled) {
-          setHistoryLoading(false);
-        }
-      }
-    };
-
-    void loadHistorySummary();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [driverId, showHistoryOverview]);
+  }, [currentSeason, currentStanding, driverId, seasonLoading, showHistoryOverview]);
 
   const getPointsChartOption = () => {
     let cumulativePoints = 0;
@@ -893,7 +860,7 @@ const DriverDetail = () => {
                         </thead>
                         <tbody>
                           {historySeasons.map((season) => {
-                            const isChampion = canCountChampionshipSeason(season, latestSeason, latestSeasonCanBeChampion);
+                            const isChampion = championshipSeasons.includes(season);
                             const isLatest = season.season === latestSeason?.season;
                             const swatchColor = season.constructorId ? getTeamColor(season.constructorId) : teamColor;
 
