@@ -88,15 +88,14 @@
   align-content: center;
   gap: 4px;
   padding: 13px 16px;
-  border-radius: 15px;
+  border-radius: var(--radius-lg);
   background: color-mix(in srgb, var(--bg-secondary) 82%, transparent);
   border: 1px solid var(--border-secondary);
   box-shadow: var(--shadow-sm);
-  transition: transform 280ms var(--motion-ease-spring), border-color 180ms;
+  transition: border-color 160ms, box-shadow 180ms;
 }
 
 .product-metric:hover {
-  transform: translate3d(0, -2px, 0);
   border-color: color-mix(in srgb, var(--metric-accent) 32%, var(--border-primary));
 }
 
@@ -152,8 +151,8 @@
   align-items: baseline;
   gap: 8px;
   min-height: 0;
-  padding: 8px 14px;
-  border-radius: var(--radius-full);
+  padding: 7px 12px;
+  border-radius: var(--radius-control);
 }
 .product-masthead--single-metric .product-metric::before { display: none; }
 

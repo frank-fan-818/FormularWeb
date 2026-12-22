@@ -218,14 +218,14 @@
 .driver-legend {
   padding: var(--space-3);
   border: 1px solid var(--border-secondary);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-segment-track);
   background: var(--bg-tertiary);
 }
 
 .driver-legend-item {
   min-height: 34px;
   border: 1px solid transparent;
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-segment-item);
   padding: 0 var(--space-2);
   background: var(--bg-card);
 }
@@ -256,8 +256,8 @@
 }
 
 .fastf1-summary-strip span {
-  min-height: 38px;
-  border-radius: var(--radius-control);
+  min-height: 36px;
+  border-radius: var(--radius-chip);
   background: var(--bg-secondary);
   font-family: var(--race-display);
   font-size: 12px;

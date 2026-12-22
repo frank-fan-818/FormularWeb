@@ -65,7 +65,7 @@ select:focus-visible {
     min-block-size: 38px;
     gap: var(--space-2);
     padding: var(--space-2) var(--space-3);
-    border-radius: var(--radius-control);
+    border-radius: var(--radius-sm);
     font-size: var(--text-sm);
     line-height: 1.4;
     white-space: normal;
@@ -116,7 +116,7 @@ select:focus-visible {
 .ant-select-dropdown .ant-select-item-option {
   min-height: 38px;
   padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-sm);
   color: var(--text-primary);
 }
 .ant-select-dropdown .ant-select-item-option-active:not(.ant-select-item-option-disabled) {

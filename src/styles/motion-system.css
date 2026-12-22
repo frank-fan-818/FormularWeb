@@ -1,4 +1,4 @@
-/* FormularOneWeb motion language — DeepMind / Gemini luminescence + spring precision */
+/* FormularOneWeb motion language — Apple-inspired restrained precision */
 @keyframes motion-route-enter { from { transform: translate3d(0, var(--motion-distance-route), 0); } to { transform: none; } }
 @keyframes motion-primary-enter { from { transform: translate3d(0, var(--motion-distance-component), 0); } to { transform: none; } }
 @keyframes motion-section-enter { from { opacity: 0; transform: translate3d(0, var(--motion-distance-component), 0); } to { opacity: 1; transform: none; } }
@@ -36,18 +36,17 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .motion-route-shell :where(.driver-lineup-card, .constructor-profile-card, .circuit-atlas-card, .next-race-card-f1, .ongoing-card-f1, .standings-card-f1, .stat-card-f1):hover { transform: translate3d(0, -4px, 0); }
-  .motion-route-shell .race-calendar-row:hover { transform: translate3d(4px, 0, 0); }
+  .motion-route-shell :where(.driver-lineup-card, .constructor-profile-card, .circuit-atlas-card, .next-race-card-f1, .ongoing-card-f1, .standings-card-f1, .stat-card-f1):hover { transform: translate3d(0, -2px, 0); }
+  .motion-route-shell .race-calendar-row:hover { transform: translate3d(2px, 0, 0); }
 }
 
 :where(button, [role='button'], a, .ant-btn, .ant-tabs-tab) { -webkit-tap-highlight-color: transparent; }
-:where(button, [role='button'], .ant-btn):not(:disabled) { transition: transform 190ms var(--motion-ease-spring), color 180ms, background-color 180ms, border-color 180ms, box-shadow 180ms; }
-:where(button, [role='button'], .ant-btn):not(:disabled):active { transform: scale(0.97); transition-duration: 110ms; }
+:where(button, [role='button'], .ant-btn):not(:disabled) { transition: transform 140ms var(--motion-ease-standard), color 160ms, background-color 160ms, border-color 160ms, box-shadow 160ms; }
+:where(button, [role='button'], .ant-btn):not(:disabled):active { transform: scale(0.985); transition-duration: 90ms; }
 
-.sidebar-nav-icon { transition: color 180ms, transform 280ms var(--motion-ease-spring); }
-.sidebar-nav-button:is(:hover, .is-active) .sidebar-nav-icon { transform: translate3d(2px, 0, 0) scale(1.06); }
+.sidebar-nav-icon { transition: color 160ms var(--motion-ease-standard); }
 
-:where(.global-search-dropdown, .ant-dropdown, .ant-popover, .ant-tooltip) { transform-origin: top center; animation: motion-section-enter 190ms var(--motion-ease-spring) both; }
+:where(.global-search-dropdown, .ant-dropdown, .ant-popover, .ant-tooltip) { transform-origin: top center; animation: motion-section-enter 160ms var(--motion-ease-enter) both; }
 .ant-tabs-ink-bar { transition: width 280ms var(--motion-ease-spring), left 280ms var(--motion-ease-spring), transform 280ms var(--motion-ease-spring) !important; }
 .ant-table-tbody > tr > td { transition: background-color 180ms, color 180ms; }
 :where(.section-title-accent-live, .race-command-state.is-live) { animation: motion-status-ring var(--motion-duration-ambient) var(--motion-ease-standard) infinite; }

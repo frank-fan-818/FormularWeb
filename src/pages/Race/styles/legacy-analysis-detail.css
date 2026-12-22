@@ -36,7 +36,7 @@
   display: inline-flex;
   align-items: center;
   border: 1px solid var(--border-secondary);
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-chip);
   padding: 0 10px;
   background: var(--bg-secondary);
   color: var(--text-primary);
@@ -271,12 +271,11 @@
 }
 
 .driver-duel-card .driver-legend-item.is-active {
-  border-color: rgba(255, 24, 1, 0.5);
-  background: linear-gradient(180deg, rgba(255, 24, 1, 0.12), rgba(255, 24, 1, 0.05));
+  border-color: color-mix(in srgb, var(--f1-red) 52%, var(--border-primary));
+  background: color-mix(in srgb, var(--f1-red) 8%, var(--bg-card));
   color: var(--text-primary);
-  box-shadow: 0 8px 18px rgba(255, 24, 1, 0.12), inset 0 0 0 1px rgba(255, 255, 255, 0.72);
+  box-shadow: var(--shadow-sm);
   opacity: 1;
-  transform: translateY(-1px);
 }
 
 .driver-duel-card .driver-legend-item.is-muted {
@@ -289,7 +288,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-xs);
   background: var(--f1-red);
   color: #ffffff;
   font-size: 11px;
@@ -383,7 +382,7 @@
   display: inline-flex;
   align-items: center;
   border: 1px solid var(--border-secondary);
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-chip);
   padding: 0 10px;
   background: var(--bg-secondary);
   color: var(--text-primary);
@@ -441,8 +440,8 @@
 .telemetry-metric-button {
   min-height: 28px;
   border: 1px solid var(--border-secondary);
-  border-radius: var(--radius-full);
-  padding: 0 12px;
+  border-radius: var(--radius-chip);
+  padding: 0 11px;
   background: var(--bg-secondary);
   color: var(--text-secondary);
   font-size: 12px;
@@ -588,7 +587,7 @@
   align-items: center;
   justify-content: center;
   border: 1px solid rgba(255, 255, 255, 0.18);
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-xs);
   padding: 2px 8px;
   background: rgba(255, 255, 255, 0.1);
 }

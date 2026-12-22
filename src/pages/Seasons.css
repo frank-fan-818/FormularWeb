@@ -88,8 +88,8 @@
 
 .constructor-wins-badge {
   background: var(--bg-tertiary);
-  padding: 2px 10px;
-  border-radius: var(--radius-full);
+  padding: 2px 9px;
+  border-radius: var(--radius-chip);
   font-size: var(--text-xs);
   font-weight: var(--font-medium);
   display: flex;
@@ -267,15 +267,19 @@
 
 .season-data-notice button,
 .season-empty-state button {
-  min-height: 40px;
+  min-height: 38px;
   padding: 0 var(--space-4);
-  border: 1px solid var(--f1-red);
+  border: 1px solid var(--border-primary);
   border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--f1-red-dark);
+  background: var(--surface-glass-strong);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-sm), var(--surface-specular);
   font-weight: var(--font-semibold);
   cursor: pointer;
+  transition: border-color 160ms, background-color 160ms;
 }
+.season-data-notice button:hover,
+.season-empty-state button:hover { border-color: var(--border-dark); background: var(--bg-tertiary); }
 
 .season-data-notice time {
   display: block;
@@ -301,11 +305,14 @@
 }
 
 .season-resource-error button {
-  min-height: 44px;
+  min-height: 40px;
   padding: 0 var(--space-4);
-  border: 1px solid var(--f1-red);
+  border: 1px solid var(--border-primary);
   border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--f1-red-dark);
+  background: var(--surface-glass-strong);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-sm), var(--surface-specular);
   cursor: pointer;
+  transition: border-color 160ms, background-color 160ms;
 }
+.season-resource-error button:hover { border-color: var(--border-dark); background: var(--bg-tertiary); }
