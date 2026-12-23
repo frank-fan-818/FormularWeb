@@ -35,16 +35,16 @@
   backdrop-filter: blur(16px);
   border: 1px solid var(--border-primary);
   border-left: 3px solid var(--race-status-color);
-  border-radius: 16px;
+  border-radius: var(--radius-lg);
   box-shadow: var(--shadow-sm), var(--surface-specular);
   cursor: pointer;
-  transition: transform 280ms var(--motion-ease-spring), border-color 180ms, box-shadow 240ms;
+  transition: transform 200ms var(--motion-ease-standard), border-color 160ms, box-shadow 200ms;
   animation: slideUp 0.45s ease both;
 }
 
 .race-calendar-row:hover {
   z-index: 1;
-  transform: translate3d(5px, 0, 0);
+  transform: translate3d(2px, 0, 0);
   border-color: color-mix(in srgb, var(--race-status-color) 55%, var(--border-primary));
   box-shadow: var(--shadow-md);
 }

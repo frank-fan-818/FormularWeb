@@ -3,9 +3,10 @@
 .chart-data-view__body { padding: var(--space-2); }
 .chart-data-view__toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3); margin-bottom: var(--space-3); }
 .chart-data-view select { min-height: 44px; }
-.chart-data-view button { min-height: 44px; max-width: 100%; padding: var(--space-2) var(--space-3); border: 1px solid var(--border-primary); border-radius: var(--radius-control); color: var(--text-primary); background: var(--bg-card); font: inherit; }
+.chart-data-view button { min-height: 40px; max-width: 100%; padding: var(--space-2) var(--space-3); border: 1px solid var(--border-primary); border-radius: var(--radius-control); color: var(--text-primary); background: var(--surface-glass-strong); box-shadow: var(--shadow-sm), var(--surface-specular); font: inherit; transition: border-color 160ms, background-color 160ms; }
 .chart-data-view button { cursor: pointer; }
-.chart-data-view button:disabled { color: var(--text-secondary); cursor: default; }
+.chart-data-view button:not(:disabled):hover { border-color: var(--border-dark); background: var(--bg-tertiary); }
+.chart-data-view button:disabled { color: var(--text-secondary); cursor: default; opacity: 0.6; }
 .chart-data-view :is(summary, button, [tabindex]):focus-visible { outline: 2px solid var(--f1-red); outline-offset: 2px; }
 .chart-data-view__scroll { max-height: 360px; overflow: auto; }
 .chart-data-view table { width: 100%; border-collapse: collapse; text-align: left; font-variant-numeric: tabular-nums; }

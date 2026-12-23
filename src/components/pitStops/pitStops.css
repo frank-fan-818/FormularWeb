@@ -22,7 +22,7 @@
   padding: var(--space-3) var(--space-4);
   border: 1px solid color-mix(in srgb, var(--pitwall-purple) 26%, var(--border-primary));
   border-inline-start: 3px solid var(--pitwall-purple);
-  border-radius: 14px;
+  border-radius: var(--radius-lg);
   background: linear-gradient(95deg, color-mix(in srgb, var(--pitwall-purple) 8%, transparent), transparent 72%), var(--bg-tertiary);
 }
 .pit-quickest-label { margin-bottom: var(--space-2); color: var(--text-secondary); font-size: var(--text-xs); }
@@ -48,13 +48,14 @@
 .pit-lap {
   display: inline-block;
   padding: 0 var(--space-1);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-xs);
   background: var(--bg-tertiary);
   font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
 }
 .pit-state { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--space-3); padding: var(--space-6) var(--space-2); color: var(--text-secondary); }
-.pit-state button { border: 1px solid var(--border-primary); padding: var(--space-2) var(--space-3); border-radius: var(--radius-control); color: var(--text-primary); background: var(--bg-card); font: inherit; cursor: pointer; }
+.pit-state button { border: 1px solid var(--border-primary); padding: var(--space-2) var(--space-3); border-radius: var(--radius-control); color: var(--text-primary); background: var(--surface-glass-strong); box-shadow: var(--shadow-sm), var(--surface-specular); font: inherit; cursor: pointer; transition: border-color 160ms, background-color 160ms; }
+.pit-state button:not(:disabled):hover { border-color: var(--border-dark); background: var(--bg-tertiary); }
 .pit-source { margin-top: var(--space-4); color: var(--text-secondary); font-size: var(--text-xs); }
 .pit-source summary { cursor: pointer; }
 .pit-source a { color: var(--f1-red-text); }

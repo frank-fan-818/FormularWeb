@@ -40,8 +40,8 @@
   display: inline-flex;
   align-items: center;
   border: 1px solid var(--border-secondary);
-  border-radius: var(--radius-full);
-  padding: 0 12px;
+  border-radius: var(--radius-chip);
+  padding: 0 10px;
   background: var(--bg-card);
   color: var(--text-primary);
   font-size: 12px;
@@ -161,8 +161,8 @@
   align-items: center;
   min-height: 30px;
   border: 1px solid rgba(255, 24, 1, 0.24);
-  border-radius: var(--radius-full);
-  padding: 0 12px;
+  border-radius: var(--radius-chip);
+  padding: 0 10px;
   background: rgba(255, 24, 1, 0.08);
   color: var(--f1-red);
   font-size: 12px;
@@ -193,7 +193,7 @@
 .driver-legend-item {
   min-height: 28px;
   border: 1px solid transparent;
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-chip);
   padding: 0 8px;
   background: transparent;
   cursor: pointer;
@@ -402,9 +402,9 @@
   right: 0;
   z-index: 20;
   transform: translate(50%, -50%);
-  border-radius: 999px;
+  border-radius: var(--radius-chip);
   min-width: 30px;
-  padding: 2px 8px;
+  padding: 2px 7px;
   background: var(--bg-card);
   color: var(--text-primary);
   font-size: 12px;
@@ -512,7 +512,7 @@
 .tyre-stint-tooltip-stint {
   flex: 0 0 auto;
   border: 1px solid color-mix(in srgb, var(--compound-color) 26%, var(--border-secondary));
-  border-radius: 999px;
+  border-radius: var(--radius-xs);
   padding: 3px 8px;
   background: color-mix(in srgb, var(--compound-color) 10%, var(--bg-card));
   color: var(--surface-strong);

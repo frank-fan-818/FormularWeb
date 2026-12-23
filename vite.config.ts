@@ -134,7 +134,7 @@ function createCriticalCssPlugin() {
         const stylePreload = [...accountStyles]
           .filter(file => !transformedHtml.includes(`data-critical-css="${path.basename(file)}"`))
           .map(file => `<link rel="preload" as="style" crossorigin href="/${file}">`).join('\n')
-        const fontPreloads = ['F1UIAccountTitle-400']
+        const fontPreloads = ['F1UIAccountTitle-400', 'F1UISans-400']
           .map(name => `<link rel="preload" as="font" type="font/woff2" crossorigin href="/fonts/${name}.woff2">`).join('\n')
         return transformedHtml.replace('</head>', `${accountEntryPreloads}\n${stylePreload}\n${fontPreloads}\n</head>`)
       },
@@ -381,6 +381,8 @@ export default defineConfig({
                   '/src/i18n.ts',
                   '/src/components/auth/AccessGate.tsx',
                   '/src/components/DocumentHead.tsx',
+                  '/src/components/PitwallMark.tsx',
+                  '/src/components/SiteCredit.tsx',
                   '/src/api/fastf1AnalyticsCache.ts',
                   '/src/router/routeModules.ts',
                   '/src/hooks/useAuthSession.ts',
@@ -393,6 +395,13 @@ export default defineConfig({
                 if (bootstrapSources.some((source) => normalizedId.endsWith(source))) return true
                 return /\/node_modules\/(?:react|react-dom|react-router|react-router-dom|scheduler|zustand)\//.test(normalizedId)
               },
+            },
+            {
+              // Co-locate small account entry helpers so cold /login visits avoid
+              // micro-chunk HTTP queuing without expanding the Home critical path.
+              name: 'auth-entry',
+              priority: 29,
+              test: /[\\/]src[\\/](?:components[\\/]auth[\\/](?:AuthCard|AuthCaptcha)\.tsx|hooks[\\/]useAuthCaptcha\.ts|utils[\\/](?:authErrors|authNavigation|turnstile)\.ts)$/,
             },
             {
               // Load shared schedule, caching, and season helpers in one request

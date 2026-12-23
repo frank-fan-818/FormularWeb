@@ -1,9 +1,11 @@
 .official-season-tabs .ant-tabs-nav,
 .standings-tab-list {
+  width: fit-content;
+  max-width: 100%;
   margin-bottom: var(--space-4);
-  padding: 5px;
+  padding: 3px;
   border: 1px solid var(--border-primary);
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-segment-track);
   background: var(--surface-glass);
   backdrop-filter: blur(18px);
   box-shadow: var(--shadow-sm);
@@ -11,9 +13,9 @@
 
 .official-season-tabs .ant-tabs-nav::before { display: none; }
 .official-season-tabs .ant-tabs-tab,
-.standings-tab { padding: 9px 18px; border-radius: var(--radius-full); transition: background-color 180ms, color 180ms, box-shadow 200ms; }
+.standings-tab { padding: 8px 16px; border-radius: var(--radius-segment-item); transition: background-color 160ms, color 160ms, box-shadow 160ms; }
 .official-season-tabs .ant-tabs-tab-active,
-.standings-tab[aria-pressed="true"] { background: var(--f1-red); box-shadow: 0 6px 16px -6px rgba(225, 6, 0, 0.4); }
+.standings-tab[aria-pressed="true"] { background: var(--f1-red); box-shadow: var(--shadow-glow); }
 .official-season-tabs .ant-tabs-tab-active .ant-tabs-tab-btn { color: #fff !important; }
 .official-season-tabs .ant-tabs-ink-bar { display: none; }
 
@@ -48,7 +50,7 @@
 }
 
 .official-season-row {
-  border-radius: 16px;
+  border-radius: var(--radius-lg);
   border: 1px solid var(--border-primary);
   border-left: 4px solid var(--f1-red);
   background: var(--bg-card);

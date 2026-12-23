@@ -1,26 +1,27 @@
 interface PitwallMarkProps {
   className?: string;
+  size?: number;
 }
 
 /**
- * FrankPitwall slanted dual-rail motorsport emblem (Formula 1 / Porsche Design inspired).
+ * FrankPitwall original 3-Sector Timing Stack emblem (Option B).
+ * Built on a 32x32 optical grid: stepped pitwall timing intervals with
+ * Ferrari crimson lead bar and live sector apex indicator.
  */
-export function PitwallMark({ className = '' }: PitwallMarkProps) {
+export function PitwallMark({ className = '', size = 24 }: PitwallMarkProps) {
   return (
     <span className={`pitwall-mark ${className}`.trim()} aria-hidden="true">
-      <svg viewBox="0 0 36 22" width="30" height="18" fill="none" focusable="false">
-        <path
-          d="M2.5 18.5 10.2 6.2C11.7 3.8 14.1 2.5 17.2 2.5H32.5L30 6.3H17.6C16 6.3 14.8 7 14 8.3L7.7 18.5H2.5Z"
-          fill="#E10600"
-        />
-        <path
-          d="M10.9 18.5 15.5 11.1C16.2 9.9 17.4 9.2 19 9.2H27.4L25.2 12.6H19.4L15.7 18.5H10.9Z"
-          fill="#E10600"
-        />
-        <path
-          d="M23.6 18.5 29.4 9.2H33.5L27.7 18.5H23.6Z"
-          fill="currentColor"
-        />
+      <svg
+        viewBox="0 0 32 32"
+        width={size}
+        height={size}
+        fill="none"
+        focusable="false"
+      >
+        <rect x="3" y="5" width="26" height="5.4" rx="1.8" fill="#E10600" />
+        <rect x="3" y="13.3" width="18" height="5.4" rx="1.8" fill="currentColor" />
+        <rect x="23.4" y="13.3" width="5.6" height="5.4" rx="1.8" fill="#E10600" />
+        <rect x="3" y="21.6" width="12.2" height="5.4" rx="1.8" fill="currentColor" fillOpacity="0.72" />
       </svg>
     </span>
   );

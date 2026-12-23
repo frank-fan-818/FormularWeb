@@ -69,15 +69,9 @@ h6 {
   letter-spacing: var(--tracking-tight);
 }
 
-h1 {
-  font-size: var(--text-4xl);
-  font-weight: var(--font-bold);
-}
-
-h2 {
-  font-size: var(--text-3xl);
-  font-weight: var(--font-bold);
-}
+h1, h2 { font-weight: var(--font-bold); }
+h1 { font-size: var(--text-4xl); }
+h2 { font-size: var(--text-3xl); }
 
 h3 {
   font-size: var(--text-2xl);
@@ -120,13 +114,22 @@ code {
   font-family: var(--font-mono);
 }
 
+.ant-typography code {
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-secondary);
+  border-radius: var(--radius-xs);
+  color: var(--text-primary);
+}
+
 #root {
   min-height: 100vh;
   background-color: transparent;
 }
 
 .ant-layout,
-.ant-layout-content {
+.ant-layout-content,
+.ant-table,
+.ant-list {
   background-color: transparent;
 }
 
@@ -141,100 +144,54 @@ code {
   backdrop-filter: blur(16px);
   border: 1px solid var(--border-secondary);
   border-radius: var(--radius-panel);
-  transition: transform 280ms var(--motion-ease-spring), box-shadow 260ms, border-color 180ms;
+  transition: box-shadow 200ms var(--motion-ease-standard), border-color 180ms;
   box-shadow: var(--shadow-sm), var(--surface-specular);
 }
 
-.ant-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); border-color: var(--border-primary); }
+.ant-card:hover { box-shadow: var(--shadow-md); border-color: var(--border-primary); }
 .ant-card-head { background: transparent; border-bottom: 1px solid var(--border-primary); color: var(--text-primary); font-weight: var(--font-semibold); }
+.ant-card-head-title, .ant-dropdown-menu-item, .ant-modal-title { color: var(--text-primary); }
 .ant-card-body { color: var(--text-secondary); }
 
-.ant-btn { border-radius: var(--radius-control); font-weight: var(--font-medium); }
-.ant-btn-primary { background: var(--f1-red); border: none; box-shadow: var(--shadow-glow); }
-.ant-btn-primary:hover { background: var(--f1-red-dark); transform: translateY(-2px); box-shadow: var(--shadow-glow-strong); }
-.ant-btn-default { background: var(--bg-elevated); border-color: var(--border-primary); color: var(--text-primary); }
-.ant-btn-default:hover { border-color: var(--f1-red); color: var(--f1-red); }
+.ant-btn { border-radius: var(--radius-control) !important; font-weight: var(--font-medium); }
+.ant-btn-sm, .ant-btn-text, .ant-modal-close { border-radius: var(--radius-chip) !important; }
+.ant-btn-primary { background: var(--f1-red); border: 1px solid var(--f1-red-dark); box-shadow: var(--shadow-glow); }
+.ant-btn-primary:hover { background: var(--f1-red-dark) !important; box-shadow: var(--shadow-glow-strong); }
+.ant-btn-default { background: var(--surface-glass-strong); border-color: var(--border-primary); color: var(--text-primary); box-shadow: var(--shadow-sm), var(--surface-specular); }
+.ant-btn-text { box-shadow: none; }
+.ant-btn-default:hover, .ant-btn-text:hover { background: var(--bg-tertiary) !important; color: var(--text-primary) !important; }
+.ant-btn-default:hover { border-color: var(--border-dark) !important; }
 
-/* Tables */
-.ant-table {
-  background-color: transparent;
-}
+/* Tables & Lists */
+.ant-table-thead>tr>th { background-color: var(--bg-secondary); color: var(--text-secondary); font-weight: var(--font-semibold); border-bottom: 1px solid var(--border-primary); }
+.ant-table-tbody>tr>td, .ant-list-item { border-bottom: 1px solid var(--border-primary); color: var(--text-primary); }
+.ant-table-tbody>tr:hover>td, .ant-dropdown-menu-item:hover { background-color: var(--bg-tertiary); }
 
-.ant-table-thead>tr>th {
-  background-color: var(--bg-secondary);
-  color: var(--text-secondary);
-  font-weight: var(--font-semibold);
-  border-bottom: 1px solid var(--border-primary);
-}
+.ant-tag { border-radius: var(--radius-chip); font-weight: var(--font-medium); }
+.dark-mode .ant-tag:not([class*='ant-tag-']) { background: var(--bg-tertiary); border-color: var(--border-primary); color: var(--text-primary); }
 
-.ant-table-tbody>tr>td {
-  border-bottom: 1px solid var(--border-primary);
-  color: var(--text-primary);
-}
-
-.ant-table-tbody>tr:hover>td {
-  background-color: var(--bg-tertiary);
-}
-
-/* List */
-.ant-list {
-  background-color: transparent;
-}
-
-.ant-list-item {
-  border-bottom: 1px solid var(--border-primary);
-  color: var(--text-primary);
-}
-
-/* Tags */
-.ant-tag {
-  border-radius: var(--radius-full);
-  font-weight: var(--font-medium);
-}
+/* Segmented Controls — Apple concentric geometry */
+.ant-segmented { padding: 3px; border: 1px solid var(--border-secondary); border-radius: var(--radius-segment-track); background: var(--bg-tertiary); color: var(--text-secondary); }
+.ant-segmented .ant-segmented-item, .ant-segmented .ant-segmented-thumb { border-radius: var(--radius-segment-item); }
+.ant-segmented .ant-segmented-item-selected { background: var(--bg-elevated); color: var(--text-primary); box-shadow: var(--shadow-sm); }
 
 /* Input */
-.ant-input {
-  background-color: var(--bg-tertiary);
-  border-color: var(--border-primary);
-  color: var(--text-primary);
-  border-radius: var(--radius-lg);
-}
+.ant-input { background: var(--bg-tertiary); border-color: var(--border-primary); color: var(--text-primary); border-radius: var(--radius-control); }
 
 .ant-input:focus {
   border-color: var(--f1-red);
   box-shadow: 0 0 0 2px var(--f1-red-glow);
 }
 
-/* Dropdown */
-.ant-dropdown-menu {
-  background-color: var(--bg-card);
-  border: 1px solid var(--border-primary);
-  border-radius: var(--radius-lg);
-}
-
-.ant-dropdown-menu-item {
-  color: var(--text-primary);
-}
-
-.ant-dropdown-menu-item:hover {
-  background-color: var(--bg-tertiary);
-}
-
-/* Modal */
+/* Dropdown & Modal */
+.ant-dropdown-menu,
 .ant-modal-content {
   background-color: var(--bg-card);
   border: 1px solid var(--border-primary);
-  border-radius: var(--radius-xl);
 }
-
-.ant-modal-header {
-  background-color: transparent;
-  border-bottom: 1px solid var(--border-primary);
-}
-
-.ant-modal-title {
-  color: var(--text-primary);
-}
+.ant-dropdown-menu { border-radius: var(--radius-lg); }
+.ant-modal-content { border-radius: var(--radius-panel); }
+.ant-modal-header { background-color: transparent; border-bottom: 1px solid var(--border-primary); }
 
 /* Shared, compact Pitwall telemetry loading ring. */
 .loading-indicator,
@@ -257,61 +214,7 @@ code {
   .ant-spin .ant-spin-dot { animation: none !important; }
 }
 
-/* Standings Cards */
-.standings-card-f1 {
-  background: var(--bg-card);
-  border: 1px solid var(--border-secondary);
-  border-radius: var(--radius-lg);
-  overflow: hidden;
-  box-shadow: var(--shadow-sm);
-}
-
-.standings-card-f1 .card-header {
-  padding: var(--space-3) var(--space-4);
-  background: var(--bg-tertiary);
-  border-bottom: 1px solid var(--border-secondary);
-  font-weight: var(--font-semibold);
-  font-size: var(--text-base);
-  color: var(--text-primary);
-}
-
-/* Rank Badges - Linear Style */
-.rank-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border-radius: var(--radius-md);
-  font-weight: var(--font-bold);
-  font-size: var(--text-base);
-}
-
-.rank-badge-1 {
-  background: rgba(183, 121, 31, 0.16);
-  color: var(--accent-gold);
-}
-
-.rank-badge-2 {
-  background: rgba(107, 114, 128, 0.14);
-  color: var(--accent-silver);
-}
-
-.rank-badge-3 {
-  background: rgba(161, 98, 7, 0.14);
-  color: var(--accent-bronze);
-}
-
-.rank-badge-other {
-  background-color: var(--bg-tertiary);
-  color: var(--text-secondary);
-  border: 1px solid var(--border-secondary);
-}
-
-.clickable-f1 { cursor: pointer; transition: color 180ms, background-color 180ms, transform 110ms; }
-.clickable-f1:hover { color: var(--f1-red); }
-
-/* Animations - Linear Style */
+/* Animations */
 @keyframes route-spin {
   from {
     transform: rotate(0deg);
@@ -342,19 +245,12 @@ code {
 :focus-visible {
   outline: 2px solid var(--f1-red);
   outline-offset: 2px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-xs);
 }
 
 /* Remove default focus for mouse users */
 :focus:not(:focus-visible) {
   outline: none;
-}
-
-/* Section Divider */
-.section-divider {
-  height: 1px;
-  background: linear-gradient(90deg, transparent 0%, var(--border-primary) 50%, transparent 100%);
-  margin: var(--space-6) 0;
 }
 
 /* Page Container */

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/zh-CN/
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-23
+
+- Redesign the FrankPitwall brand mark into an original 3-Sector Timing Stack emblem (`PitwallMark.tsx`, `AuthFrame.tsx`, `favicon.svg`, `favicon-192.png`, `favicon-512.png`) with zero Formula 1 trademark overlap and aligned `#E10600` theme metadata.
+- Replace 9999px capsule buttons, selects, search bars, segmented controls, and tags sitewide with an Apple-inspired concentric semi-square geometry (`4px` / `6px` / `8px` controls, `10px/7px` concentric segmented controls, `12px–16px` panels).
+- Refine button and card interactions to remove neon glow shadows, glare sweeps, and bouncy hover scaling, and fix dark-mode card header / inline code contrast and news masthead button alignment.
+
 ## [1.6.5] - 2026-12-13
 
 - Remove the duplicated `lapTimeSeries > 0` gate in `scripts/export-fastf1-season-data.py` so `build_manifest_session` delegates snapshot completeness to `incomplete_snapshot_fields` and properly stages completed untimed practice sessions (such as 2026 Las Vegas GP FP1).
