@@ -83,6 +83,8 @@ test('global search reconciles source identities and replaces the duplicate v5 c
   await page.screenshot({ path: testInfo.outputPath('search-identities.png'), fullPage: true });
 
   // Reload the settled home document to verify persisted v8 data in a fresh JS context.
+  await expect(page.locator('.standings-grid .official-standings-card')).toHaveCount(2);
+  await page.waitForLoadState('networkidle');
   await page.reload();
   const cachedInput = await openSearch();
   await cachedInput.fill('Charles');

@@ -1,6 +1,5 @@
-import { formatNationality } from '@/utils/formatNationality';
 import { useNavigate } from 'react-router-dom';
-import { lazy, Suspense, type CSSProperties, type ReactNode } from 'react';
+import { lazy, Suspense, type CSSProperties } from 'react';
 import DocumentHead from '@/components/DocumentHead';
 import '@/components/loading/TimingBeacon.css';
 import { useSeasonDataCached } from '@/hooks/useSeasonDataCached';
@@ -12,11 +11,10 @@ import { formatLocalDateTime } from '@/utils/dateTime';
 import { getTeamColor } from '@/utils/teamColors';
 import { buildSeasonSummary } from '@/utils/seasonSummary';
 import { formatShortRaceName } from '@/utils/raceDisplayName';
-import { getChampionshipStatus, type ChampionshipStatus } from '@/utils/championship';
 
 const RacePredictionSummary = lazy(() => import('@/components/RacePredictionSummary'));
 const HeroCircuitStage = lazy(() => import('@/components/home/HeroCircuitStage'));
-const ChampionshipBadge = lazy(() => import('@/components/home/ChampionshipBadge'));
+const HomeStandings = lazy(() => import('@/components/home/HomeStandings'));
 
 const preloadRoute = (pathname: string) => {
   void import('@/utils/routePreload').then((module) => module.preloadRoute(pathname));
@@ -30,28 +28,6 @@ const WEEKEND_LABELS = {
   sprintQualifying: '冲刺排位',
   sprint: '冲刺赛',
   race: '正赛',
-};
-
-interface StandingRowItem {
-  key: string;
-  position: string;
-  points: string;
-  teamColor: string;
-  ratio: number;
-  name: string;
-  nameRoute: string;
-  sublabel: ReactNode;
-  subRoute?: string;
-}
-
-const getPointsRatio = (points: string, leader: number) => {
-  const value = parseFloat(points);
-  return Number.isFinite(value) && leader > 0 ? Math.max(8, Math.min(100, Math.round((value / leader) * 100))) : 0;
-};
-
-const formatGap = (points: string, leader: number) => {
-  const value = parseFloat(points);
-  return !Number.isFinite(value) || !Number.isFinite(leader) || value === leader ? '领先' : `-${(leader - value).toFixed(0)}`;
 };
 
 const HOME_HEAD = (
@@ -89,9 +65,6 @@ const Home = () => {
   const focusRace = finalRaceResult ? null : ongoingFinished ? nextRace : ongoingRace ?? nextRace;
   const seasonStatus = finalRaceResult ? '赛季已结束' : races.length ? '赛果待更新' : '赛历待更新';
   const headline = focusRace?.raceName || `${currentSeason} ${seasonStatus}`;
-  const driverLeaderPoints = driverStandings[0] ? parseFloat(driverStandings[0].points) : 0;
-  const constructorLeaderPoints = constructorStandings[0] ? parseFloat(constructorStandings[0].points) : 0;
-
   if (loading) {
     return (
       <div className="page-container">
@@ -121,8 +94,6 @@ const Home = () => {
   const constructorLeader = constructorStandings[0];
   const completedRounds = finalRaceResult ? races.length : seasonSummary.completedRounds;
   const latestCompletedRace = finalRaceResult ?? seasonSummary.latestCompletedRace;
-  const driverTitle = getChampionshipStatus('driver', driverStandings, races, finalRaceResult);
-  const constructorTitle = getChampionshipStatus('constructor', constructorStandings, races, finalRaceResult);
   const weekendTimeline = getRaceWeekendTimeline(focusRace ?? null, WEEKEND_LABELS);
   const focusRacePath = focusRace ? `/races/${focusRace.round}/info?season=${encodeURIComponent(focusRace.season)}` : '/races';
   const driverLeaderColor = driverLeader?.Constructors[0] ? getTeamColor(driverLeader.Constructors[0].constructorId) : '#4285F4';
@@ -134,96 +105,6 @@ const Home = () => {
   const statusCopy = (res: { loading: boolean; error: unknown }) => (
     res.loading ? '正在补齐数据...' : res.error ? '该数据暂时不可用' : '当前赛季暂无积分榜数据'
   );
-
-  const renderStandingsCard = (
-    heading: string,
-    rows: StandingRowItem[],
-    leaderPoints: number,
-    titleStatus: ChampionshipStatus,
-    titleLabel: string,
-    res: { loading: boolean; error: unknown },
-  ) => (
-    <div className="standings-card-f1 official-standings-card">
-      <div className="official-standings-header">
-        <span>{heading}</span>
-        <strong>积分</strong>
-      </div>
-      <div className="standings-list-f1">
-        {rows.length === 0 ? (
-          <div className={`standings-module-state ${res.error ? 'is-error' : ''}`}>
-            {statusCopy(res)}
-          </div>
-        ) : rows.map((row) => (
-          <div
-            key={row.key}
-            className={`standings-item-f1 official-standings-row ${row.position === '1' ? 'is-leader-row' : ''}`}
-            data-podium-position={row.position}
-            data-championship={row.position === '1' ? titleStatus.state : undefined}
-            style={{ '--row-team-color': row.teamColor, '--points-ratio': `${row.ratio}%` } as CSSProperties}
-          >
-            <span className="standings-rank-num tabular-nums">{row.position.padStart(2, '0')}</span>
-            <div className="standings-info-f1">
-              <button type="button" className="standings-link-f1 standings-name-f1 clickable-f1" title={row.name} {...navProps(row.nameRoute)}>
-                {row.name}
-              </button>
-              <div className="standings-sub-row">
-                {row.subRoute ? (
-                  <button type="button" className="standings-link-f1 standings-team-f1 clickable-f1" {...navProps(row.subRoute)}>
-                    {row.sublabel}
-                  </button>
-                ) : (
-                  <span className="standings-team-f1">{row.sublabel}</span>
-                )}
-                {row.position === '1' && titleStatus.state === 'champion' ? (
-                  <Suspense fallback={null}>
-                    <ChampionshipBadge title={titleLabel} />
-                  </Suspense>
-                ) : null}
-              </div>
-              <div className="standings-bar-track" aria-hidden="true">
-                <span className="standings-bar-fill" />
-              </div>
-            </div>
-            <div className="standings-metric-col">
-              <div className="standings-points-f1 tabular-nums">
-                {row.points}
-                <span className="points-unit">pts</span>
-              </div>
-              <span className={`standings-gap-f1 tabular-nums ${row.position === '1' ? 'is-leader' : ''}`}>
-                {formatGap(row.points, leaderPoints)}
-              </span>
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-
-  const driverRows: StandingRowItem[] = driverStandings.slice(0, 3).map((item) => {
-    const team = item.Constructors[0];
-    return {
-      key: item.Driver.driverId,
-      position: item.position,
-      points: item.points,
-      teamColor: getTeamColor(team?.constructorId || 'unknown'),
-      ratio: getPointsRatio(item.points, driverLeaderPoints),
-      name: `${item.Driver.givenName} ${item.Driver.familyName}`,
-      nameRoute: `/drivers/${item.Driver.driverId}`,
-      sublabel: team?.name || '-',
-      subRoute: team ? `/constructors/${team.constructorId}` : undefined,
-    };
-  });
-
-  const constructorRows: StandingRowItem[] = constructorStandings.slice(0, 3).map((item) => ({
-    key: item.Constructor.constructorId,
-    position: item.position,
-    points: item.points,
-    teamColor: getTeamColor(item.Constructor.constructorId),
-    ratio: getPointsRatio(item.points, constructorLeaderPoints),
-    name: item.Constructor.name,
-    nameRoute: `/constructors/${item.Constructor.constructorId}`,
-    sublabel: formatNationality(item.Constructor.nationality),
-  }));
 
   return (
     <div className="page-container">
@@ -372,10 +253,18 @@ const Home = () => {
           </button>
         </div>
 
-        <div className="standings-grid">
-          {renderStandingsCard('车手积分榜', driverRows, driverLeaderPoints, driverTitle, `${currentSeason} 年度车手世界冠军`, resources.drivers)}
-          {renderStandingsCard('车队积分榜', constructorRows, constructorLeaderPoints, constructorTitle, `${currentSeason} 年度车队世界冠军`, resources.constructors)}
-        </div>
+        <Suspense fallback={<div className="standings-grid" aria-busy="true" />}>
+          <HomeStandings
+            currentSeason={currentSeason}
+            finalRaceResult={finalRaceResult}
+            driverStandings={driverStandings}
+            constructorStandings={constructorStandings}
+            races={races}
+            resources={resources}
+            navProps={navProps}
+            statusCopy={statusCopy}
+          />
+        </Suspense>
       </section>
     </div>
   );
