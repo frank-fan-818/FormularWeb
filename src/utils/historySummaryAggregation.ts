@@ -21,6 +21,7 @@ export interface SummaryConstructorRow {
 
 export interface SummaryRaceRow {
   id: number;
+  circuit_id?: string;
   season: string | number;
   round: string | number | null;
   date: string | null;
@@ -43,14 +44,19 @@ export interface SummaryQualifyingResultRow {
   position: string | number | null;
 }
 
-export interface SummaryOfficialDriverStandingRow {
+interface StandingSnapshot {
+  standingsRound?: number;
+  seasonComplete?: boolean;
+}
+
+export interface SummaryOfficialDriverStandingRow extends StandingSnapshot {
   season: string | number;
   driver_id: string;
   position: string | number;
   points: string | number;
 }
 
-export interface SummaryOfficialConstructorStandingRow {
+export interface SummaryOfficialConstructorStandingRow extends StandingSnapshot {
   season: string | number;
   constructor_id: string;
   position: string | number;
@@ -72,7 +78,7 @@ export interface HistorySummaryPayloads {
   constructorSummaries: ConstructorHistorySummaryRecord[];
 }
 
-interface DriverSeasonSummaryItem {
+interface DriverSeasonSummaryItem extends StandingSnapshot {
   season: string;
   position: string;
   points: number;
@@ -81,7 +87,7 @@ interface DriverSeasonSummaryItem {
   constructorId: string;
 }
 
-interface ConstructorSeasonSummaryItem {
+interface ConstructorSeasonSummaryItem extends StandingSnapshot {
   season: string;
   position: string;
   points: number;
@@ -175,7 +181,8 @@ function getRaceStartTimestamp(race: SummaryRaceRow): number | null {
   return Number.isNaN(timestamp) ? null : timestamp;
 }
 
-function buildCompletedSeasonSet(races: SummaryRaceRow[], now: number): Set<string> {
+function completedCalendars(races: SummaryRaceRow[], results: SummaryRaceResultRow[], now: number) {
+  const classified = new Set(results.filter(row => row.driver_id && Number(row.position) === 1).map(row => row.race_id));
   const racesBySeason = new Map<string, SummaryRaceRow[]>();
 
   races.forEach((race) => {
@@ -185,19 +192,32 @@ function buildCompletedSeasonSet(races: SummaryRaceRow[], now: number): Set<stri
     racesBySeason.set(season, seasonRaces);
   });
 
-  const completedSeasons = new Set<string>();
+  const completedSeasons = new Map<string, number>();
   racesBySeason.forEach((seasonRaces, season) => {
-    const isComplete = seasonRaces.length > 0 && seasonRaces.every((race) => {
+    const isComplete = seasonRaces.sort((a, b) => Number(a.round) - Number(b.round)).every((race, index) => {
       const timestamp = getRaceStartTimestamp(race);
-      return timestamp !== null && timestamp <= now;
+      return Number(race.round) === index + 1 && classified.has(race.id) && timestamp !== null && timestamp <= now;
     });
 
     if (isComplete) {
-      completedSeasons.add(season);
+      completedSeasons.set(season, seasonRaces.length);
     }
   });
 
   return completedSeasons;
+}
+
+function verifyStandings<T extends StandingSnapshot & { season: string | number }>(
+  rows: T[] = [], calendars: Map<string, number>, year: number,
+): T[] {
+  return rows.map(row => ({
+    ...row,
+    // A dated archive can establish a past title. Live snapshots must explicitly
+    // certify that the final round was published, even after the year rolls over.
+    seasonComplete: row.standingsRound === undefined
+      ? Number(row.season) < year && row.seasonComplete !== false && calendars.has(String(row.season))
+      : row.seasonComplete === true && calendars.get(String(row.season)) === row.standingsRound,
+  }));
 }
 
 function isLaterRace(
@@ -328,6 +348,8 @@ function buildDriverSeasonItems(
       const driverItems = byDriverId.get(standing.driver_id) || [];
       driverItems.push({
         season,
+        standingsRound: standing.standingsRound,
+        seasonComplete: standing.seasonComplete,
         position: String(standing.position),
         points: toFiniteNumber(standing.points),
         wins: item?.wins || 0,
@@ -341,6 +363,7 @@ function buildDriverSeasonItems(
       const driverItems = byDriverId.get(item.driverId) || [];
       driverItems.push({
         season: item.season,
+        seasonComplete: false,
         position: String(orderedOfficialSeasonItems.length + index + 1),
         points: item.points,
         wins: item.wins,
@@ -437,6 +460,8 @@ function buildConstructorSeasonItems(
       const constructorItems = byConstructorId.get(standing.constructor_id) || [];
       constructorItems.push({
         season,
+        standingsRound: standing.standingsRound,
+        seasonComplete: standing.seasonComplete,
         position: String(standing.position),
         points: toFiniteNumber(standing.points),
         wins: item?.wins || 0,
@@ -448,6 +473,7 @@ function buildConstructorSeasonItems(
       const constructorItems = byConstructorId.get(item.constructorId) || [];
       constructorItems.push({
         season: item.season,
+        seasonComplete: false,
         position: String(orderedOfficialSeasonItems.length + index + 1),
         points: item.points,
         wins: item.wins,
@@ -578,10 +604,12 @@ export function buildHistorySummaryPayloads(
   });
 
   const joinedRaceResults = buildJoinedRaceResults(source.races, source.raceResults);
-  const driverSeasonItems = buildDriverSeasonItems(joinedRaceResults, constructorNameById, source.officialDriverStandings);
-  const constructorSeasonItems = buildConstructorSeasonItems(joinedRaceResults, source.officialConstructorStandings);
-  const updatedAtTime = Date.parse(updatedAt);
-  const completedSeasonSet = buildCompletedSeasonSet(source.races, Number.isNaN(updatedAtTime) ? Date.now() : updatedAtTime);
+  const calendars = completedCalendars(source.races, source.raceResults, Date.parse(updatedAt));
+  const year = new Date(updatedAt).getUTCFullYear();
+  const driverSeasonItems = buildDriverSeasonItems(joinedRaceResults, constructorNameById,
+    verifyStandings(source.officialDriverStandings, calendars, year));
+  const constructorSeasonItems = buildConstructorSeasonItems(joinedRaceResults,
+    verifyStandings(source.officialConstructorStandings?.filter(row => Number(row.season) >= 1958), calendars, year));
   const driverBestFinishById = buildBestFinishByEntity(joinedRaceResults, (result) => result.driver_id);
   const constructorBestFinishById = buildBestFinishByEntity(joinedRaceResults, (result) => result.constructor_id);
   const driverPoleCountById = countPolePositions(source.qualifyingResults, (result) => result.driver_id);
@@ -596,7 +624,7 @@ export function buildHistorySummaryPayloads(
   const driverSummaries = source.drivers.map<DriverHistorySummaryRecord>((driver) => {
     const seasons = driverSeasonItems.get(driver.driver_id) || [];
     const recentSeason = seasons[0];
-    const championshipCount = seasons.filter((season) => season.position === '1' && completedSeasonSet.has(season.season)).length;
+    const championshipCount = seasons.filter((season) => season.position === '1' && season.seasonComplete).length;
     const totalPoints = seasons.reduce((sum, season) => sum + season.points, 0);
 
     return {
@@ -626,7 +654,7 @@ export function buildHistorySummaryPayloads(
 
   const constructorSummaries = source.constructors.map<ConstructorHistorySummaryRecord>((constructor) => {
     const seasons = constructorSeasonItems.get(constructor.constructor_id) || [];
-    const championshipCount = seasons.filter((season) => season.position === '1' && completedSeasonSet.has(season.season)).length;
+    const championshipCount = seasons.filter((season) => season.position === '1' && season.seasonComplete).length;
     const totalPoints = seasons.reduce((sum, season) => sum + season.points, 0);
 
     return {

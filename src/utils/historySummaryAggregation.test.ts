@@ -78,7 +78,7 @@ describe('historySummaryAggregation', () => {
         poleCount: 2,
         winCount: 2,
         podiumCount: 3,
-        championshipCount: 2,
+        championshipCount: 0, // Raw race aggregates are not an official championship classification.
         totalPoints: 68,
       },
     });
@@ -89,6 +89,7 @@ describe('historySummaryAggregation', () => {
     expect(max?.seasons).toEqual([
       {
         season: '2024',
+        seasonComplete: false,
         position: '1',
         points: 43,
         wins: 1,
@@ -97,6 +98,7 @@ describe('historySummaryAggregation', () => {
       },
       {
         season: '2023',
+        seasonComplete: false,
         position: '1',
         points: 25,
         wins: 1,
@@ -265,7 +267,7 @@ describe('historySummaryAggregation', () => {
       position: '2',
       points: 71.5,
     });
-    expect(careerSummaryOf(mclaren)?.championshipCount).toBe(2);
+    expect(careerSummaryOf(mclaren)?.championshipCount).toBe(1);
     expect(constructorSeasonsOf(mclaren).find((season) => season.season === '1988')).toMatchObject({
       position: '1',
       points: 199,
@@ -311,5 +313,48 @@ describe('historySummaryAggregation', () => {
     });
     expect(careerSummaryOf(payloads.driverSummaries[0])?.championshipCount).toBe(0);
     expect(careerSummaryOf(payloads.constructorSummaries[0])?.championshipCount).toBe(0);
+  });
+
+  it.each([
+    [false, 2, true, 0],
+    [true, 1, true, 0],
+    [true, 2, false, 0],
+    [true, 2, true, 1],
+  ] as const)('checks finish evidence (result=%s, standings round=%s, complete=%s)', (finish, standingsRound, seasonComplete, titles) => {
+    const standing = { season: 2026, standingsRound, seasonComplete, position: 1, points: 58 };
+    const result = { driver_id: 'driver', constructor_id: 'team', position: 1, points: 25 };
+    const data = buildHistorySummaryPayloads({
+      drivers: [{ driver_id: 'driver', first_name: 'A', last_name: 'Driver', nationality: null,
+        date_of_birth: null, code: null, permanent_number: null }],
+      constructors: [{ constructor_id: 'team', name: 'Team', nationality: null }],
+      races: [1, 2].map(round => ({ id: round, season: 2026, round, date: '2026-12-01', time: '12:00:00' })),
+      raceResults: (finish ? [1, 2] : [1]).map(race_id => ({ ...result, race_id })),
+      qualifyingResults: [],
+      officialDriverStandings: [{ ...standing, driver_id: 'driver' }],
+      officialConstructorStandings: [{ ...standing, constructor_id: 'team' }],
+    }, '2026-12-02T00:00:00.000Z');
+    for (const row of [data.driverSummaries[0], data.constructorSummaries[0]]) {
+      expect(careerSummaryOf(row)?.championshipCount).toBe(titles);
+      expect(row.seasons).toMatchObject([{ standingsRound, seasonComplete: Boolean(titles), points: 58 }]);
+    }
+  });
+
+  it('never upgrades a partial season at New Year or awards a pre-1958 constructor title', () => {
+    const seasons = [1955, 1958, 2026];
+    const payloads = buildHistorySummaryPayloads({
+      drivers: [],
+      constructors: [{ constructor_id: 'team', name: 'Team', nationality: null }],
+      races: seasons.map(season => ({ id: season, season, round: 1, date: `${season}-03-01`, time: null })),
+      raceResults: seasons.map(race_id => ({
+        race_id, driver_id: 'driver', constructor_id: 'team', position: 1, points: 8,
+      })),
+      qualifyingResults: [],
+      officialConstructorStandings: seasons.map(season => ({
+        season, constructor_id: 'team', position: 1, points: 8, seasonComplete: season !== 2026,
+      })),
+    }, '2027-01-01T00:00:00.000Z');
+    expect(careerSummaryOf(payloads.constructorSummaries[0])?.championshipCount).toBe(1);
+    expect(constructorSeasonsOf(payloads.constructorSummaries[0]).filter(row => row.seasonComplete)
+      .map(row => row.season)).toEqual(['1958']);
   });
 });

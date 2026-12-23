@@ -90,6 +90,9 @@ test('race windows preserve boundaries and exclude completed races for predictio
   assert.equal(isEligible(races, 'fia', start + 172800000), true);
   assert.equal(isEligible(races, 'fia', start + 172800001), false);
   assert.equal(isEligible([], 'fia', now), false);
+  assert.equal(isEligible(races, 'history', start - 1), false);
+  assert.equal(isEligible(races, 'history', start + 2 * 3600000), true);
+  assert.equal(isEligible(races, 'history', start + 8 * 3600000 + 1), false);
 });
 
 test('storage retries SDK error results without duplicating paginated entries', async () => {

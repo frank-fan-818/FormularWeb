@@ -8,6 +8,7 @@ import type {
   DriverSeasonHistoryItem,
   HistoryCareerSummary,
 } from '@/types';
+import { getCountableChampionshipSeasons } from '@/utils/championship';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -102,6 +103,14 @@ function mapBestFinishSummary(value: unknown): BestFinishSummary | null {
   };
 }
 
+function seasonSnapshot(item: Record<string, unknown>) {
+  const round = Number(item.standingsRound);
+  return {
+    ...(Number.isInteger(round) && round > 0 ? { standingsRound: round } : {}),
+    ...(item.seasonComplete !== undefined ? { seasonComplete: item.seasonComplete === true } : {}),
+  };
+}
+
 function mapDriverSeasonHistory(value: unknown): DriverSeasonHistoryItem[] {
   if (!Array.isArray(value)) {
     return [];
@@ -119,6 +128,7 @@ function mapDriverSeasonHistory(value: unknown): DriverSeasonHistoryItem[] {
       }
 
       return {
+        ...seasonSnapshot(item),
         season,
         position: toStringValue(item.position, '-'),
         points: toNumberValue(item.points),
@@ -149,6 +159,7 @@ function mapConstructorSeasonHistory(value: unknown): ConstructorSeasonHistoryIt
       }
 
       return {
+        ...seasonSnapshot(item),
         season,
         position: toStringValue(item.position, '-'),
         points: toNumberValue(item.points),
@@ -186,7 +197,7 @@ export function mapDriverHistorySummary(
     nationality: record.nationality || '',
     recentConstructorName: record.recent_constructor_name || '',
     recentConstructorId: record.recent_constructor_id || '',
-    careerSummary,
+    careerSummary: { ...careerSummary, championshipCount: getCountableChampionshipSeasons(seasons, 'driver').length },
     bestRaceFinish: mapBestFinishSummary(record.best_race_finish),
     seasons,
   };
@@ -210,7 +221,7 @@ export function mapConstructorHistorySummary(
     url: record.url || '#',
     name: record.name,
     nationality: record.nationality || '',
-    careerSummary,
+    careerSummary: { ...careerSummary, championshipCount: getCountableChampionshipSeasons(seasons, 'constructor').length },
     bestRaceFinish: mapBestFinishSummary(record.best_race_finish),
     seasons,
   };

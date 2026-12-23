@@ -48,16 +48,17 @@ export async function resolveCalendar({ season, now = Date.now(), cache, request
 }
 
 export function isEligible(races, mode, now) {
-  if (!['prediction', 'fia'].includes(mode)) throw new Error('Invalid race window mode');
+  if (!['prediction', 'fia', 'history'].includes(mode)) throw new Error('Invalid race window mode');
   return races.some(race => {
     const delta = Date.parse(`${race.date}T${race.time || (mode === 'fia' ? '23:59:59Z' : '00:00:00Z')}`) - now;
+    if (mode === 'history') return delta <= 0 && delta >= -8 * 3600000;
     return mode === 'fia' ? delta >= -172800000 && delta <= 432000000 : delta >= 0 && delta <= 259200000;
   });
 }
 
 async function main() {
   const mode = process.argv[2];
-  if (!['prediction', 'fia'].includes(mode)) throw new Error('Invalid race window mode');
+  if (!['prediction', 'fia', 'history'].includes(mode)) throw new Error('Invalid race window mode');
   const season = process.env.REQUESTED_SEASON || String(new Date().getUTCFullYear());
   const round = process.env.REQUESTED_ROUND || '';
   if (!/^\d{4}$/.test(season) || Number(season) < 1950 || Number(season) > 2100) throw new Error('Invalid season');

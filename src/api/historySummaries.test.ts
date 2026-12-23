@@ -125,7 +125,9 @@ describe('history summary mapping', () => {
       name: 'Ferrari',
       nationality: 'Italian',
     });
-    expect(profile?.careerSummary.championshipCount).toBe(16);
+    // Neither supplied season was a title. Never trust a precomputed total
+    // which can include a provisional leader or a pre-1958 constructor.
+    expect(profile?.careerSummary.championshipCount).toBe(0);
     expect(profile?.seasons[0].season).toBe('2024');
   });
 

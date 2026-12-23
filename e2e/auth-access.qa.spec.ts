@@ -82,7 +82,10 @@ test('first visit shows a standalone login; guest choice survives refresh', asyn
   // Verify persistence after a completed visit, without aborting initial requests.
   await Promise.all(homeResponses.map(async response => (await response).finished()));
   await expect(page.locator('.home-command-surface')).toBeVisible();
-  await page.waitForLoadState('load');
+  // The document load event precedes the lazy standings and finale requests.
+  // Reloading during those imports can abort the navigation in Firefox.
+  await expect(page.locator('.standings-grid .official-standings-card')).toHaveCount(2);
+  await page.waitForLoadState('networkidle');
   await page.reload({ waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('button', { name: '游客 · 登录' })).toBeVisible();
   expect(errors).toEqual([]);

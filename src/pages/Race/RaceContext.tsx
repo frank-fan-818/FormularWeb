@@ -9,6 +9,8 @@ import {
 } from 'react';
 import { useLocation, useParams } from 'react-router-dom';
 import { isAfterLocalDateEnd } from '@/utils/dateTime';
+import { toRaceStartTimestamp } from '@/utils/seasonCompletion';
+import { useActiveSeasonRefresh } from '@/hooks/useActiveSeasonRefresh';
 import {
   useFastF1RaceAnalytics,
   useFastF1RaceTelemetry,
@@ -166,6 +168,16 @@ export function RaceDataProvider({ children }: RaceDataProviderProps) {
   const raceInfo = races.find((race) => race.round === round && race.season === season) || null;
   const primaryResults = useRacePrimaryResults(season, round, diagnosticFlowId);
   const retryPrimaryResults = primaryResults.retry;
+  const raceStart = raceInfo && toRaceStartTimestamp(raceInfo);
+  const qualifyingStart = raceInfo?.Qualifying && toRaceStartTimestamp(raceInfo.Qualifying);
+  const awaitingRace = !primaryResults.raceResults.length;
+  const awaitingQualifying = !primaryResults.qualifyingResults.length;
+  const checkPublication = useCallback(() => {
+    const now = Date.now();
+    const due = (start?: number | null) => start != null && start <= now && now - start < 24 * 60 * 60 * 1000;
+    if ((awaitingRace && due(raceStart)) || (awaitingQualifying && due(qualifyingStart))) retryPrimaryResults();
+  }, [raceStart, qualifyingStart, awaitingRace, awaitingQualifying, retryPrimaryResults]);
+  useActiveSeasonRefresh(season, checkPublication, Boolean(raceInfo && (awaitingRace || awaitingQualifying)));
   const deferredSessions = useRaceDeferredSessions({
     season,
     round,
@@ -176,7 +188,8 @@ export function RaceDataProvider({ children }: RaceDataProviderProps) {
     discoveryEnabled: !primaryResults.loading,
     flowId: diagnosticFlowId,
   });
-  const isPastRace = Boolean(raceInfo && isAfterLocalDateEnd(raceInfo.date));
+  const isPastRace = Boolean(raceInfo && (isAfterLocalDateEnd(raceInfo.date)
+    || (raceStart != null && raceStart <= Date.now() && primaryResults.raceResults.some(row => row.position === '1'))));
   // Race analytics also powers the weather summary on the information tab.
   const shouldLoadRaceFastF1 = member && (routeSection === 'race' || routeSection === 'info');
   const {

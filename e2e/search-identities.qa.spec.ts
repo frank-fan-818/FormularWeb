@@ -13,7 +13,7 @@ test('global search reconciles source identities and replaces the duplicate v5 c
     if (!navigationCancellations.has(error)) failedRequests.push(`${error}: ${request.url()}`);
   });
   await page.addInitScript(() => {
-    if (localStorage.getItem('global-search-index-v6')) return;
+    if (localStorage.getItem('global-search-index-v8')) return;
     const data = ['leclerc', 'charles_leclerc'].map(id => ({
       entry: { type: 'driver', id, title: 'Charles Leclerc', subtitle: 'Legacy duplicate', route: `/history/drivers/${id}`, keywords: ['charles'] },
       primaryKeywords: ['charles'], aliasKeywords: [],
@@ -79,10 +79,12 @@ test('global search reconciles source identities and replaces the duplicate v5 c
   await expect(page.getByRole('listbox').getByRole('option', { name: /Charles Leclerc/ })).toHaveCount(1);
   await expect(page.getByRole('listbox').getByRole('option', { name: /Charles De Tornaco/ })).toHaveCount(1);
   await expect.poll(() => page.evaluate(() => localStorage.getItem('global-search-index-v5'))).toBeNull();
-  await expect.poll(() => page.evaluate(() => Boolean(localStorage.getItem('global-search-index-v6')))).toBe(true);
+  await expect.poll(() => page.evaluate(() => Boolean(localStorage.getItem('global-search-index-v8')))).toBe(true);
   await page.screenshot({ path: testInfo.outputPath('search-identities.png'), fullPage: true });
 
-  // Reload the settled home document to verify persisted v6 data in a fresh JS context.
+  // Reload the settled home document to verify persisted v8 data in a fresh JS context.
+  await expect(page.locator('.standings-grid .official-standings-card')).toHaveCount(2);
+  await page.waitForLoadState('networkidle');
   await page.reload();
   const cachedInput = await openSearch();
   await cachedInput.fill('Charles');
