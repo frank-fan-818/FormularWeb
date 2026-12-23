@@ -59,11 +59,11 @@ async function installFixtures(page: Page, comparisonData = false, constructorFi
       RaceTable: { Races: [raceFixture] },
       DriverTable: { Drivers: drivers }, ConstructorTable: { Constructors: constructorFixtures },
       CircuitTable: { Circuits: [race.Circuit] },
-      StandingsTable: { StandingsLists: [{ season: '2026', round: '1',
+      StandingsTable: { StandingsLists: [{ season: '2026', round: raceFixture.round,
         DriverStandings: drivers.map((Driver, i) => ({ Driver, Constructors: [constructorFixtures[i === 2 ? 1 : 0]],
-          position: String(i + 1), points: String([320, 236, 214][i]), wins: '1' })),
+          position: String(i + 1), points: String([320, 236, 214][i]), wins: i === 0 ? raceFixture.round : '0' })),
         ConstructorStandings: constructorFixtures.map((Constructor, i) => ({ Constructor, position: String(i + 1),
-          points: String([556, 405, 316][i] ?? 0), wins: '1' })),
+          points: String([556, 405, 316][i] ?? 0), wins: i === 0 ? raceFixture.round : '0' })),
       }] }, SeasonTable: { Seasons: [{ season: '2026' }] } } }),
   }));
   await page.route('**/rest/v1/**', route => route.fulfill({ contentType: 'application/json', body: '[]' }));
@@ -81,9 +81,109 @@ async function installFixtures(page: Page, comparisonData = false, constructorFi
   });
 }
 
-test('populated standings keep compact aligned rows', async ({ page }, info) => {
-  await installFixtures(page);
+const finale = { ...race, round: '2', date: '2026-12-06', time: '13:00:00Z', raceName: 'Abu Dhabi Grand Prix',
+  Circuit: { ...race.Circuit, circuitId: 'yas_marina', circuitName: 'Yas Marina Circuit',
+    Location: { ...race.Circuit.Location, locality: 'Abu Dhabi', country: 'UAE' } } };
+
+async function installStandingsFixtures(page: Page, latest: typeof race) {
+  await installFixtures(page, false, constructors, latest);
+  const calendar = [race, finale].map(item => ({ ...item, Results: undefined, QualifyingResults: undefined }));
+  await page.route('**/f1-api/2026.json', route => route.fulfill({ json: {
+    MRData: { total: '2', RaceTable: { Races: calendar } },
+  } }));
+}
+
+for (const kind of ['driver', 'constructor'] as const) {
+  test(`search ${kind} archive follows the active season while viewing another year`, async ({ page }, info) => {
+    await installStandingsFixtures(page, finale);
+    await page.clock.install({ time: new Date('2026-12-07T00:00:00Z') });
+    await page.addInitScript(() => localStorage.setItem('f1-dashboard-storage',
+      JSON.stringify({ state: { currentSeason: '2025' }, version: 4 })));
+    const summary = {
+      driver_id: 'kimi_antonelli', given_name: 'Kimi', family_name: 'Antonelli', date_of_birth: '2000-01-01',
+      code: 'ANT', permanent_number: '12', url: '#', nationality: 'Italian',
+      recent_constructor_name: 'Mercedes', recent_constructor_id: 'mercedes', constructor_id: 'mercedes', name: 'Mercedes',
+      career_summary: { raceCount: 1, poleCount: 0, winCount: 1, podiumCount: 1, championshipCount: 1, totalPoints: 25 },
+      best_race_finish: { position: '1', seasons: ['2026'] },
+      seasons: [{ season: '2026', position: '1', points: 25, wins: 1, constructorId: 'mercedes', constructorName: 'Mercedes' }],
+    };
+    await page.route('**/rest/v1/**', route => route.fulfill({ json:
+      route.request().url().includes('_history_summary') ? [summary] : [] }));
+    await page.route(/\/f1-api\/2025(?:\/|\.)/, route => route.fulfill({ json: {
+      MRData: { total: '0', RaceTable: { Races: [] }, StandingsTable: { StandingsLists: [] } },
+    } }));
+    let published = false;
+    await page.route('**/f1-api/2026/2/results.json*', route => route.fulfill({ json: {
+      MRData: { total: published ? '3' : '0', RaceTable: { Races: published ? [finale] : [] } },
+    } }));
+    const errors: string[] = [];
+    page.on('pageerror', e => errors.push(e.message));
+    page.on('console', msg => {
+      if (['warning', 'error'].includes(msg.type()) && msg.text() !== 'Service Worker registration blocked by Playwright') {
+        errors.push(msg.text());
+      }
+    });
+    page.on('requestfailed', r => { if (r.failure()?.errorText !== 'net::ERR_ABORTED') errors.push(r.url()); });
+    const firstCheck = page.waitForResponse('**/f1-api/2026/2/results.json*');
+    await page.goto(kind === 'driver' ? '/history/drivers/kimi_antonelli' : '/history/constructors/mercedes');
+    const row = page.locator(kind === 'driver' ? '.driver-history-table tbody tr'
+      : '.history-table tbody tr:visible, .history-mobile-season-card:visible').first();
+    const count = kind === 'driver'
+      ? page.locator('.driver-career-stat-card').filter({ hasText: '世界冠军' }).locator('.driver-career-stat-value')
+      : page.locator('.history-summary-card').filter({ hasText: 'World Championships' }).locator('.history-summary-value');
+    await firstCheck;
+    await expect(row).toContainText(kind === 'driver' ? '320' : '556');
+    await expect(row).not.toContainText(/冠军|Champion/);
+    await expect(count).toHaveText('0');
+    published = true;
+    await page.clock.fastForward(61_000);
+    await expect(row).toContainText(kind === 'driver' ? '冠军' : 'Champion');
+    await expect(count).toHaveText('1');
+    await expect(page.locator('.driver-history-table tbody tr:visible, .history-table tbody tr:visible, .history-mobile-season-card:visible')).toHaveCount(1);
+    await page.screenshot({ path: `artifacts/browser-qa/screenshots/live-${kind}-${info.project.name}.png`, fullPage: true, animations: 'disabled' });
+    expect(errors).toEqual([]);
+  });
+}
+
+test('race day classification updates an open race before midnight', async ({ page }) => {
+  await installStandingsFixtures(page, race);
+  await page.clock.install({ time: new Date('2026-03-08T08:00:00Z') });
+  await page.route('**/f1-api/2026/1/results.json*', route => route.fulfill({ json: {
+    MRData: { total: '0', RaceTable: { Races: [] } },
+  } }), { times: 1 });
+  const first = page.waitForResponse('**/f1-api/2026/1/results.json*');
+  await page.goto('/races/1/results?season=2026');
+  await first;
+  await expect(page.locator('.race-command-state')).toHaveText('赛前');
+  await page.clock.fastForward(61_000);
+  await expect(page.locator('.race-command-state')).toHaveText('已完赛');
+  await expect(page.locator('.race-command')).toContainText('Antonelli');
+});
+
+test('home standings show leaders alone despite an insurmountable points advantage', async ({ page }, info) => {
+  await installStandingsFixtures(page, race);
   await page.clock.setFixedTime(new Date('2026-11-06T00:00:00Z'));
+  await page.goto('/');
+  const section = page.locator('.standings-section');
+  await expect(page.locator('#home-command-title')).toHaveText(finale.raceName);
+  await expect(section.locator('.standings-gap-f1.is-leader')).toHaveText(['领先', '领先']);
+  await expect(section.locator('.standings-name-f1').first()).toHaveAttribute('title', 'Andrea Kimi Antonelli');
+  await expect(section.locator('[data-championship="open"]')).toHaveCount(2);
+  await expect(section).not.toContainText(/冠军|争冠|提前锁定/);
+  await expect(section.locator('.home-championship-badge')).toHaveCount(0);
+  await section.screenshot({
+    path: `artifacts/browser-qa/screenshots/open-standings-${info.project.name}.png`,
+    style: '.header, .skip-to-content { visibility: hidden; }',
+  });
+});
+
+test('populated standings keep compact aligned rows after the final result arrives', async ({ page }, info) => {
+  await installStandingsFixtures(page, finale);
+  await page.clock.install({ time: new Date('2026-12-07T00:00:00Z') });
+  await page.route('**/f1-api/2026/2/results.json*', route => route.fulfill({ json: {
+    MRData: { total: '0', RaceTable: { Races: [] } },
+  } }), { times: 1 });
+  const pendingResult = page.waitForResponse('**/f1-api/2026/2/results.json*');
   const errors: string[] = [];
   const failures: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -97,7 +197,12 @@ test('populated standings keep compact aligned rows', async ({ page }, info) => 
   const section = page.locator('.standings-section');
   await expect(section.locator('.official-standings-row')).toHaveCount(6);
   await expect(section.locator('.standings-rank-num')).toHaveText(['01', '02', '03', '01', '02', '03']);
+  await pendingResult;
+  await expect(page.locator('#home-command-title')).toHaveText('2026 赛果待更新');
+  await expect(section).not.toContainText(/冠军|争冠|提前锁定/);
+  await page.clock.fastForward(61_000);
   await expect(section.locator('.home-championship-badge')).toHaveText(['2026 年度车手世界冠军', '2026 年度车队世界冠军']);
+  await expect(page.locator('#home-command-title')).toHaveText('2026 赛季已结束');
   await section.scrollIntoViewIfNeeded();
   const heights = await section.locator('.official-standings-row').evaluateAll(rows => rows.map(row => row.getBoundingClientRect().height));
   expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(2);

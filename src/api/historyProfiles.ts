@@ -3,16 +3,14 @@ import {
   mapDriverHistorySummary,
 } from '@/api/historySummaries';
 import { supabaseApi } from '@/api/supabase';
-import { seasonApi } from '@/api/ergast';
+import { seasonApi } from '@/api/season';
+import { matchArchiveDriver } from '@/utils/liveHistory';
 import type {
   ConstructorStanding,
   ConstructorHistoryProfile,
-  DriverStanding,
   DriverHistoryProfile,
 } from '@/types';
 
-const driverHistoryProfileCache = new Map<string, DriverHistoryProfile | null>();
-const constructorHistoryProfileCache = new Map<string, ConstructorHistoryProfile | null>();
 const driverHistoryProfileInFlight = new Map<string, Promise<DriverHistoryProfile | null>>();
 const constructorHistoryProfileInFlight = new Map<string, Promise<ConstructorHistoryProfile | null>>();
 
@@ -39,21 +37,6 @@ function normalizeIdentifierToken(value: string | null | undefined): string {
   return normalizeNameToken(value).replace(/\s+/g, '_');
 }
 
-function findDriverStandingMatch(standings: DriverStanding[], profile: DriverHistoryProfile): DriverStanding | null {
-  const driverId = normalizeIdentifierToken(profile.driverId);
-  const givenName = normalizeNameToken(profile.givenName);
-  const familyName = normalizeNameToken(profile.familyName);
-
-  return standings.find((standing) => {
-    if (normalizeIdentifierToken(standing.Driver.driverId) === driverId) {
-      return true;
-    }
-
-    return normalizeNameToken(standing.Driver.givenName) === givenName
-      && normalizeNameToken(standing.Driver.familyName) === familyName;
-  }) || null;
-}
-
 function findConstructorStandingMatch(
   standings: ConstructorStanding[],
   profile: ConstructorHistoryProfile,
@@ -78,7 +61,7 @@ async function resolveDriverNationalityFromStandings(profile: DriverHistoryProfi
 
   try {
     const standings = await seasonApi.getDriverStandings(latestSeason);
-    const match = findDriverStandingMatch(standings, profile);
+    const match = matchArchiveDriver(profile, standings);
     return normalizeOptionalText(match?.Driver?.nationality);
   } catch {
     return '';
@@ -173,10 +156,6 @@ async function getConstructorSummaryProfile(constructorId: string): Promise<Cons
 }
 
 async function getDriverHistoryProfile(driverId: string): Promise<DriverHistoryProfile | null> {
-  if (driverHistoryProfileCache.has(driverId)) {
-    return driverHistoryProfileCache.get(driverId) ?? null;
-  }
-
   const inFlight = driverHistoryProfileInFlight.get(driverId);
   if (inFlight) {
     return inFlight;
@@ -192,10 +171,6 @@ async function getDriverHistoryProfile(driverId: string): Promise<DriverHistoryP
     const { historyApi } = await import('@/api/ergast');
     return historyApi.getDriverHistoryProfile(driverId);
   })()
-    .then((profile) => {
-      driverHistoryProfileCache.set(driverId, profile);
-      return profile;
-    })
     .finally(() => {
       driverHistoryProfileInFlight.delete(driverId);
     });
@@ -205,10 +180,6 @@ async function getDriverHistoryProfile(driverId: string): Promise<DriverHistoryP
 }
 
 async function getConstructorHistoryProfile(constructorId: string): Promise<ConstructorHistoryProfile | null> {
-  if (constructorHistoryProfileCache.has(constructorId)) {
-    return constructorHistoryProfileCache.get(constructorId) ?? null;
-  }
-
   const inFlight = constructorHistoryProfileInFlight.get(constructorId);
   if (inFlight) {
     return inFlight;
@@ -224,10 +195,6 @@ async function getConstructorHistoryProfile(constructorId: string): Promise<Cons
     const { historyApi } = await import('@/api/ergast');
     return historyApi.getConstructorHistoryProfile(constructorId);
   })()
-    .then((profile) => {
-      constructorHistoryProfileCache.set(constructorId, profile);
-      return profile;
-    })
     .finally(() => {
       constructorHistoryProfileInFlight.delete(constructorId);
     });

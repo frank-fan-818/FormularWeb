@@ -50,7 +50,7 @@ export const seasonApi = {
   async getSeasonRaces(season: string, signal?: AbortSignal): Promise<Race[]> {
     const response = await getJolpica<ErgastResponse<never>>(`/${season}.json`, signal);
     const races = response.MRData.RaceTable?.Races || [];
-    return assertUniqueValues(
+    assertUniqueValues(
       assertContiguousRounds(
         assertCompleteList(races, response.MRData.total, 'Jolpica season races'),
         (race) => Number(race.round),
@@ -59,6 +59,9 @@ export const seasonApi = {
       (race) => race.round,
       'Jolpica season races',
     );
+    // Missing totals still allow browsing, but cannot identify the final round.
+    const calendarTotal = Number(response.MRData.total) === races.length ? races.length : undefined;
+    return races.map(race => ({ ...race, calendarTotal }));
   },
 
   async getDriverStandings(season: string, signal?: AbortSignal): Promise<DriverStanding[]> {

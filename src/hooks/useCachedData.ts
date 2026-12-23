@@ -340,7 +340,7 @@ export async function fetchAndCacheValue<T>(params: {
   const { cacheKey, fetchFn, storage = persistentStorage, signal } = params;
   const existing = inFlightRequests.get(cacheKey) as InFlightRequest<T> | undefined;
 
-  if (existing) {
+  if (existing && !existing.controller.signal.aborted) {
     existing.subscribers += 1;
     const detach = attachSubscriberAbort(existing, signal);
     return existing.promise.finally(detach);
@@ -441,7 +441,7 @@ export function useCachedData<T>(
     );
   }, [cacheKey, cacheDuration, staleDuration]);
 
-  const fetchData = useCallback(async () => {
+  const fetchData = useCallback(async (force = false) => {
     activeAbortControllerRef.current?.abort();
     const controller = new AbortController();
     activeAbortControllerRef.current = controller;
@@ -461,7 +461,7 @@ export function useCachedData<T>(
         setUpdatedAt(cached.timestamp);
       }
 
-      if (cached && cached.freshness === 'fresh' && !refreshOnMount) {
+      if (!force && cached && cached.freshness === 'fresh' && !refreshOnMount) {
         return;
       }
 
@@ -517,6 +517,7 @@ export function useCachedData<T>(
     };
   }, [enabled, fetchData]);
 
+  const refetch = useCallback(() => fetchData(true), [fetchData]);
   return {
     data,
     loading: stateKeyRef.current === cacheKey ? loading : enabled,
@@ -524,6 +525,6 @@ export function useCachedData<T>(
     isOffline: !connected,
     isStale: stateKeyRef.current === cacheKey && isStale,
     updatedAt: stateKeyRef.current === cacheKey ? updatedAt : null,
-    refetch: fetchData,
+    refetch,
   };
 }

@@ -1,0 +1,85 @@
+name: Refresh race results and search history
+
+on:
+  schedule:
+    # Saturday and Sunday races, including late finishes in UTC.
+    - cron: '4,19,34,49 * * * 6,0'
+    - cron: '4,19,34,49 0-7 * * 1'
+    # Also pick up backfills, delayed results and classification corrections.
+    - cron: '11 8 * * *'
+  workflow_dispatch:
+    inputs:
+      season:
+        description: Season to repair (defaults to the current UTC year)
+        type: string
+        required: false
+      dry_run:
+        description: Validate without writing to Supabase
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: refresh-post-race-history
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: '24.13.0'
+  NPM_VERSION: '11.12.0'
+  REQUESTED_SEASON: ${{ inputs.season }}
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          ref: main
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Limit frequent refreshes to race windows
+        id: window
+        env:
+          FULL_REFRESH: ${{ github.event_name == 'workflow_dispatch' || github.event.schedule == '11 8 * * *' }}
+        run: |
+          if [ "$FULL_REFRESH" = true ]; then
+            echo "eligible=true" >> "$GITHUB_OUTPUT"
+          else
+            node scripts/race-window.mjs history
+          fi
+
+      - name: Use pinned npm
+        if: steps.window.outputs.eligible == 'true'
+        run: npm install --global npm@$NPM_VERSION
+
+      - name: Install toolchain
+        if: steps.window.outputs.eligible == 'true'
+        run: npm ci --include=dev
+
+      - name: Verify history sync
+        if: steps.window.outputs.eligible == 'true'
+        run: |
+          npx tsc --noEmit -p tsconfig.history.json
+          node --import tsx --test scripts/post-race-sync.test.mjs
+          npx vitest run src/utils/historySummaryAggregation.test.ts src/utils/searchSources.test.ts
+
+      - name: Validate or publish classified races and career summaries
+        if: steps.window.outputs.eligible == 'true'
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          READ_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        run: |
+          if [ "$READ_ONLY" = true ]; then
+            node --import tsx scripts/sync-post-race-history.ts
+          else
+            node --import tsx scripts/sync-post-race-history.ts --apply
+          fi

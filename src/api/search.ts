@@ -6,6 +6,21 @@ export { mergeSearchSources } from '@/utils/searchSources';
 
 const SEARCH_SOURCE_TIMEOUT_MS = 3_000;
 const JOLPICA_SEARCH_TIMEOUT_MS = 15_000;
+const COMPLETE_CATALOG_THRESHOLDS = {
+  drivers: 200,
+  constructors: 50,
+  circuits: 40,
+  races: 200,
+};
+
+function hasCompleteCatalog(sources: SearchSources): boolean {
+  return (
+    sources.drivers.length >= COMPLETE_CATALOG_THRESHOLDS.drivers
+    && sources.constructors.length >= COMPLETE_CATALOG_THRESHOLDS.constructors
+    && sources.circuits.length >= COMPLETE_CATALOG_THRESHOLDS.circuits
+    && sources.races.length >= COMPLETE_CATALOG_THRESHOLDS.races
+  );
+}
 
 async function listSearchRows<T>(params: {
   table: string;
@@ -39,7 +54,7 @@ async function listSearchRows<T>(params: {
 async function getSupabaseSearchSources(signal: AbortSignal): Promise<SearchSources> {
   const [drivers, constructors, circuits, races] = await Promise.all([
     listSearchRows<SearchSources['drivers'][number]>({
-      table: 'drivers', columns: 'driver_id, first_name, last_name, code, nationality, date_of_birth',
+      table: 'drivers', columns: 'driver_id, first_name, last_name, code, permanent_number, nationality, date_of_birth',
       orderBy: 'driver_id', signal,
     }),
     listSearchRows<SearchSources['constructors'][number]>({
@@ -118,6 +133,7 @@ async function getJolpicaSearchSources(): Promise<SearchSources> {
       first_name: driver.givenName,
       last_name: driver.familyName,
       code: driver.code,
+      permanent_number: driver.permanentNumber,
       nationality: driver.nationality,
       date_of_birth: driver.dateOfBirth,
     })),
@@ -147,19 +163,32 @@ export const searchApi = {
   async getSearchSources(): Promise<SearchSources> {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), SEARCH_SOURCE_TIMEOUT_MS);
-    const [supabaseResult, jolpicaResult] = await Promise.allSettled([
-      getSupabaseSearchSources(controller.signal),
-      getJolpicaSearchSources(),
-    ]).finally(() => {
-      clearTimeout(timeoutId);
-    });
 
-    const supabaseSources = supabaseResult.status === 'fulfilled' ? supabaseResult.value : null;
-    const jolpicaSources = jolpicaResult.status === 'fulfilled' ? jolpicaResult.value : null;
+    let supabaseSources: SearchSources | null = null;
+    let supabaseError: unknown = null;
+    try {
+      supabaseSources = await getSupabaseSearchSources(controller.signal);
+    } catch (error) {
+      supabaseError = error;
+    } finally {
+      clearTimeout(timeoutId);
+    }
+
+    // When Supabase already returns a complete historical catalog, skip the
+    // multi-page Jolpica fan-out (~25+ requests) to keep search instant.
+    if (supabaseSources && hasCompleteCatalog(supabaseSources)) {
+      return { ...supabaseSources, cacheable: true };
+    }
+
+    let jolpicaSources: SearchSources | null = null;
+    try {
+      jolpicaSources = await getJolpicaSearchSources();
+    } catch {
+      // Fall back to Supabase-only sources or rethrow supabaseError below.
+    }
+
     if (!supabaseSources && !jolpicaSources) {
-      throw supabaseResult.status === 'rejected'
-        ? supabaseResult.reason
-        : new Error('All search sources are unavailable');
+      throw supabaseError ?? new Error('All search sources are unavailable');
     }
 
     return mergeSearchSources(supabaseSources, jolpicaSources);

@@ -142,7 +142,7 @@ test('winner prediction is readable and responsive on home and race info', async
   await expect(page.getByRole('dialog')).toBeHidden();
 
   await page.goto('/races/13/info?season=2026', { waitUntil: 'domcontentloaded' });
-  const panel = page.getByRole('region', { name: '冠军预测' });
+  const panel = page.getByRole('region', { name: '分站胜者预测' });
   await expect(panel).toBeVisible({ timeout: 15_000 });
   await expect(panel).toContainText('Kimi Antonelli');
   await expect(panel).toContainText('Max Verstappen');
@@ -204,7 +204,7 @@ test('prediction details follow dark theme and preserve stale-data context', asy
     body: JSON.stringify([{ ...prediction, generated_at: '2026-01-01T00:00:00Z' }]),
   }));
   await page.goto('/races/13/info?season=2026');
-  const panel = page.getByRole('region', { name: '冠军预测' });
+  const panel = page.getByRole('region', { name: '分站胜者预测' });
   await expect(panel.getByText('数据待更新')).toBeVisible();
   await panel.getByRole('button', { name: /Max Verstappen/ }).click();
   const dialog = page.getByRole('dialog');
@@ -224,8 +224,8 @@ test('prediction handles loading, empty data and service failures with retry', a
     await route.fulfill({ contentType: 'application/json', body: '[]' });
   });
   await page.goto('/races/13/info?season=2026');
-  const panel = page.getByRole('region', { name: '冠军预测' });
-  await expect(panel.getByRole('status', { name: '正在加载冠军预测' })).toBeVisible();
+  const panel = page.getByRole('region', { name: '分站胜者预测' });
+  await expect(panel.getByRole('status', { name: '正在加载分站胜者预测' })).toBeVisible();
   await expect(panel.locator('.ant-skeleton')).toHaveCount(0);
   release();
   await expect(panel.getByText('等待可用的赛前数据')).toBeVisible();

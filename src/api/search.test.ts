@@ -138,4 +138,26 @@ describe('searchApi', () => {
     ]);
     expect(merged.cacheable).toBe(true);
   });
+
+  it('skips Jolpica fan-out when Supabase already provides a complete catalog', async () => {
+    supabaseMock.rowsByTable.set('drivers', Array.from({ length: 210 }, (_, i) => ({
+      driver_id: `driver_${i}`, first_name: 'Driver', last_name: `${i}`, code: null, permanent_number: String(i),
+    })));
+    supabaseMock.rowsByTable.set('constructors', Array.from({ length: 55 }, (_, i) => ({
+      constructor_id: `team_${i}`, name: `Team ${i}`, nationality: 'British',
+    })));
+    supabaseMock.rowsByTable.set('circuits', Array.from({ length: 45 }, (_, i) => ({
+      circuit_id: `circuit_${i}`, name: `Circuit ${i}`, locality: 'City', country: 'Country',
+    })));
+    supabaseMock.rowsByTable.set('races', Array.from({ length: 220 }, (_, i) => ({
+      season: 2000 + Math.floor(i / 20), round: (i % 20) + 1, race_name: `GP ${i}`, circuit_id: 'circuit_0',
+    })));
+
+    const fetchMock = vi.mocked(fetch);
+    const sources = await searchApi.getSearchSources();
+
+    expect(sources.drivers).toHaveLength(210);
+    expect(sources.cacheable).toBe(true);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });

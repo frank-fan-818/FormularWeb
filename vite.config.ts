@@ -405,10 +405,10 @@ export default defineConfig({
             },
             {
               // Load shared schedule, caching, and season helpers in one request
-              // so Home and season routes avoid tiny per-helper chunk overhead.
+              // without pulling badge animations or career stats into Home.
               name: 'season-schedule',
               priority: 28,
-              test: /[\\/]src[\\/](?:api[\\/]season|hooks[\\/](?:useCachedData|useNetworkStatus|useRaceSchedule|useRaceStatus|useReducedMotion|useSeasonDataCached|race[\\/]useViewportActivation)|utils[\\/](?:championship|currentSeason|dataCompleteness|dateTime|formatNationality|performance|raceDisplayName|raceSchedule|seasonSummary|teamColors|withRetry))\.ts$/,
+              test: /[\\/]src[\\/](?:api[\\/]season|hooks[\\/](?:useCachedData|useNetworkStatus|useRaceSchedule|useRaceStatus|useSeasonDataCached|useSeasonFinalResult|useActiveSeasonRefresh)|utils[\\/](?:currentSeason|dataCompleteness|dateTime|formatNationality|performance|raceDisplayName|raceSchedule|seasonCompletion|seasonSummary|teamColors|withRetry))\.ts$/,
             },
             {
               name: 'chart-vendor-zrender',

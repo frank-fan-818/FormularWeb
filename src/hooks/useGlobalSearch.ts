@@ -1,16 +1,20 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { searchApi } from '@/api/search';
-import type { SearchResultGroup } from '@/types';
+import { getDefaultCurrentSeason } from '@/utils/currentSeason';
+import { mergeSeasonSearchSources } from '@/utils/searchSources';
+import { useConstructorStandingsCached, useDriverStandingsCached, useSeasonRacesCached } from './useSeasonDataCached';
 import {
   buildSearchIndex,
   searchIndex,
+  type SearchIndexOptions as QuerySearchOptions,
   type SearchSources,
 } from '@/utils/search';
 
-const SEARCH_INDEX_CACHE_KEY = 'global-search-index-v6';
+const SEARCH_INDEX_CACHE_KEY = 'global-search-index-v8';
 const LEGACY_SEARCH_INDEX_CACHE_KEYS = [
   'global-search-index-v1', 'global-search-index-v2', 'global-search-index-v3',
-  'global-search-index-v4', 'global-search-index-v5',
+  'global-search-index-v4', 'global-search-index-v5', 'global-search-index-v6',
+  'global-search-index-v7',
 ];
 const SEARCH_INDEX_TTL = 24 * 60 * 60 * 1000;
 const BACKGROUND_REFRESH_INTERVAL = 5 * 60 * 1000;
@@ -24,21 +28,43 @@ export interface SearchIndexStorageAdapter {
   removeItem: (key: string) => void;
 }
 
-interface CachedSearchIndex {
+interface CachedCatalog {
   timestamp: number;
-  data: SearchIndex;
+  sources: SearchSources;
 }
 
-interface SearchIndexOptions {
+interface SearchIndexCacheOptions {
   fetchSources?: SearchIndexFetcher;
   storage?: SearchIndexStorageAdapter | null;
   now?: number;
 }
 
-let cachedIndex: SearchIndex | null = null;
-let cachedIndexTimestamp = 0;
+interface SearchCatalog extends CachedCatalog {
+  index: SearchIndex;
+  entries: WeakMap<object, SearchIndex[number]>;
+}
+
+let catalog: SearchCatalog | null = null;
 let loadingPromise: Promise<SearchIndex> | null = null;
-let lastBackgroundRefreshStartedAt = 0;
+let lastFetchStartedAt = 0;
+const subscribers = new Set<() => void>();
+
+function subscribe(notify: () => void) {
+  subscribers.add(notify);
+  return () => { subscribers.delete(notify); };
+}
+
+function getCatalog() {
+  return catalog;
+}
+
+function publishCatalog(value: CachedCatalog): SearchIndex {
+  const entries = new WeakMap<object, SearchIndex[number]>();
+  const index = buildSearchIndex(value.sources, entries);
+  catalog = { ...value, index, entries };
+  subscribers.forEach(notify => notify());
+  return index;
+}
 
 function getDefaultStorage(): SearchIndexStorageAdapter | null {
   if (typeof window === 'undefined') {
@@ -60,7 +86,7 @@ function isFresh(timestamp: number, now: number): boolean {
   return now - timestamp <= SEARCH_INDEX_TTL;
 }
 
-function getStorage(options?: SearchIndexOptions): SearchIndexStorageAdapter | null {
+function getStorage(options?: SearchIndexCacheOptions): SearchIndexStorageAdapter | null {
   if (Object.prototype.hasOwnProperty.call(options || {}, 'storage')) {
     return options?.storage || null;
   }
@@ -69,14 +95,14 @@ function getStorage(options?: SearchIndexOptions): SearchIndexStorageAdapter | n
 }
 
 function readMemoryCachedIndex(now: number): SearchIndex | null {
-  if (cachedIndex && isFresh(cachedIndexTimestamp, now)) {
-    return cachedIndex;
+  if (catalog && isFresh(catalog.timestamp, now)) {
+    return catalog.index;
   }
 
   return null;
 }
 
-function readPersistentCachedIndex(options?: SearchIndexOptions): SearchIndex | null {
+function readPersistentCachedIndex(options?: SearchIndexCacheOptions): SearchIndex | null {
   const now = options?.now ?? Date.now();
   const storage = getStorage(options);
   if (!storage) {
@@ -90,65 +116,58 @@ function readPersistentCachedIndex(options?: SearchIndexOptions): SearchIndex | 
       return null;
     }
 
-    const parsed = JSON.parse(rawValue) as CachedSearchIndex;
+    const parsed = JSON.parse(rawValue) as CachedCatalog;
     if (!isFresh(parsed.timestamp, now)) {
       storage.removeItem(SEARCH_INDEX_CACHE_KEY);
       return null;
     }
 
-    cachedIndex = parsed.data;
-    cachedIndexTimestamp = parsed.timestamp;
-    return cachedIndex;
+    return publishCatalog(parsed);
   } catch {
     storage.removeItem(SEARCH_INDEX_CACHE_KEY);
     return null;
   }
 }
 
-function readCachedIndex(options?: SearchIndexOptions): SearchIndex | null {
+function readCachedIndex(options?: SearchIndexCacheOptions): SearchIndex | null {
   const now = options?.now ?? Date.now();
   return readMemoryCachedIndex(now) || readPersistentCachedIndex(options);
 }
 
 function writeCachedIndex(
-  index: SearchIndex,
-  options?: SearchIndexOptions,
-  persist = true,
-): void {
+  sources: SearchSources,
+  options?: SearchIndexCacheOptions,
+): SearchIndex {
   const timestamp = options?.now ?? Date.now();
-  cachedIndex = index;
-  cachedIndexTimestamp = timestamp;
+  if (sources.cacheable === false && catalog && catalog.sources.cacheable !== false
+    && isFresh(catalog.timestamp, timestamp)) return catalog.index;
+  const snapshot = { timestamp, sources };
+  const index = publishCatalog(snapshot);
 
   const storage = getStorage(options);
-  if (!storage || !persist) {
-    return;
+  if (!storage || sources.cacheable === false) {
+    return index;
   }
 
   try {
-    storage.setItem(
-      SEARCH_INDEX_CACHE_KEY,
-      JSON.stringify({
-        timestamp,
-        data: index,
-      } satisfies CachedSearchIndex),
-    );
+    // Store the smaller source rows; names and birth dates are needed to match
+    // a new season's entrants against archive IDs after a reload.
+    storage.setItem(SEARCH_INDEX_CACHE_KEY, JSON.stringify(snapshot));
   } catch {
     // Search should keep working even when browser storage is unavailable or full.
   }
+  return index;
 }
 
-async function fetchFreshSearchIndex(options?: SearchIndexOptions): Promise<SearchIndex> {
+async function fetchFreshSearchIndex(options?: SearchIndexCacheOptions): Promise<SearchIndex> {
   if (loadingPromise) {
     return loadingPromise;
   }
 
   const fetchSources = options?.fetchSources || searchApi.getSearchSources;
+  lastFetchStartedAt = options?.now ?? Date.now();
   loadingPromise = fetchSources()
-    .then((sources) => {
-      const index = buildSearchIndex(sources);
-      writeCachedIndex(index, options, sources.cacheable !== false);
-      return index;
-    })
+    .then((sources) => writeCachedIndex(sources, options))
     .finally(() => {
       loadingPromise = null;
     });
@@ -156,26 +175,25 @@ async function fetchFreshSearchIndex(options?: SearchIndexOptions): Promise<Sear
   return loadingPromise;
 }
 
-function refreshCachedSearchIndex(options?: SearchIndexOptions): void {
+function refreshCachedSearchIndex(options?: SearchIndexCacheOptions): void {
   const now = options?.now ?? Date.now();
   if (
     loadingPromise
-    || (lastBackgroundRefreshStartedAt > 0 && now - lastBackgroundRefreshStartedAt < BACKGROUND_REFRESH_INTERVAL)
+    || (lastFetchStartedAt > 0 && now - lastFetchStartedAt < BACKGROUND_REFRESH_INTERVAL)
   ) {
     return;
   }
 
-  lastBackgroundRefreshStartedAt = now;
   void fetchFreshSearchIndex(options).catch(() => {
     // Stale-while-revalidate failures should not break visible cached search.
   });
 }
 
-export function getCachedGlobalSearchIndex(options?: SearchIndexOptions): SearchIndex | null {
+export function getCachedGlobalSearchIndex(options?: SearchIndexCacheOptions): SearchIndex | null {
   return readCachedIndex(options);
 }
 
-export async function loadGlobalSearchIndex(options?: SearchIndexOptions): Promise<SearchIndex> {
+export async function loadGlobalSearchIndex(options?: SearchIndexCacheOptions): Promise<SearchIndex> {
   const now = options?.now ?? Date.now();
   const memoryCached = readMemoryCachedIndex(now);
   if (memoryCached) {
@@ -191,21 +209,36 @@ export async function loadGlobalSearchIndex(options?: SearchIndexOptions): Promi
   return fetchFreshSearchIndex(options);
 }
 
-export async function preloadGlobalSearchIndex(options?: SearchIndexOptions): Promise<void> {
+export async function preloadGlobalSearchIndex(options?: SearchIndexCacheOptions): Promise<void> {
   await loadGlobalSearchIndex(options);
 }
 
 export function clearGlobalSearchIndexForTests(): void {
-  cachedIndex = null;
-  cachedIndexTimestamp = 0;
+  catalog = null;
   loadingPromise = null;
-  lastBackgroundRefreshStartedAt = 0;
+  lastFetchStartedAt = 0;
 }
 
-export function useGlobalSearch() {
-  const [groups, setGroups] = useState<SearchResultGroup[]>([]);
+export function useGlobalSearch(focused: boolean) {
+  const archive = useSyncExternalStore(subscribe, getCatalog);
+  const season = getDefaultCurrentSeason();
+  const drivers = useDriverStandingsCached(season, focused, false).driverStandings;
+  const teams = useConstructorStandingsCached(season, focused, false).constructorStandings;
+  const calendar = useSeasonRacesCached(season, focused, false).races;
+  // The season hooks return a new [] each render while a resource is missing.
+  const driverStandings = drivers.length ? drivers : null;
+  const constructorStandings = teams.length ? teams : null;
+  const races = calendar.length ? calendar : null;
+  const [search, setSearch] = useState<{ query: string; options?: QuerySearchOptions } | null>(null);
+  const index = useMemo(() => {
+    if (!archive) return null;
+    const sources = mergeSeasonSearchSources(archive.sources, season, driverStandings ?? [], constructorStandings ?? [], races ?? []);
+    return sources === archive.sources ? archive.index : buildSearchIndex(sources, archive.entries);
+  }, [archive, season, driverStandings, constructorStandings, races]);
+  const groups = useMemo(() => index && search ? searchIndex(index, search.query, search.options) : [], [index, search]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const requestIdRef = useRef(0);
 
   const ensureLoaded = useCallback(async () => {
     const cached = getCachedGlobalSearchIndex();
@@ -227,23 +260,34 @@ export function useGlobalSearch() {
     }
   }, []);
 
-  const runSearch = useCallback(async (query: string) => {
-    if (!query.trim()) {
-      setGroups([]);
+  const runSearch = useCallback(async (query: string, options?: QuerySearchOptions) => {
+    const trimmed = query.trim();
+    const requestId = ++requestIdRef.current;
+
+    if (!trimmed) {
+      setSearch(null);
       setError(null);
       return;
     }
 
     try {
-      const index = getCachedGlobalSearchIndex() || await ensureLoaded();
-      setGroups(searchIndex(index, query));
+      if (!getCachedGlobalSearchIndex()) await ensureLoaded();
+      if (requestId !== requestIdRef.current) {
+        return;
+      }
+      setSearch({ query: trimmed, options });
+      setError(null);
     } catch {
-      setGroups([]);
+      if (requestId !== requestIdRef.current) {
+        return;
+      }
+      setSearch(null);
     }
   }, [ensureLoaded]);
 
   const reset = useCallback(() => {
-    setGroups([]);
+    requestIdRef.current += 1;
+    setSearch(null);
     setError(null);
   }, []);
 
@@ -251,6 +295,8 @@ export function useGlobalSearch() {
     groups,
     loading,
     error,
+    settledQuery: search?.query || '',
+    index,
     ensureLoaded,
     runSearch,
     reset,

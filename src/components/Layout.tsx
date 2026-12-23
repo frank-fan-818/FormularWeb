@@ -89,7 +89,11 @@ const LayoutComponent = () => {
   const [touchStartX, setTouchStartX] = useState(0);
   const [touchEndX, setTouchEndX] = useState(0);
   const [searchActivated, setSearchActivated] = useState(false);
+  const [searchFocusSignal, setSearchFocusSignal] = useState(0);
   const [hoveredNavIndex, setHoveredNavIndex] = useState<number | null>(null);
+  const isApplePlatform = typeof navigator !== 'undefined'
+    && /mac|iphone|ipad|ipod/i.test(navigator.platform || navigator.userAgent);
+  const shortcutLabel = isApplePlatform ? '⌘K' : 'Ctrl K';
   const text = {
     searching: t('searchLoading'),
     searchPlaceholder: t('searchPlaceholder'),
@@ -137,6 +141,7 @@ const LayoutComponent = () => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
         setSearchActivated(true);
+        setSearchFocusSignal((count) => count + 1);
       }
     };
 
@@ -160,8 +165,16 @@ const LayoutComponent = () => {
     setTouchEndX(0);
   };
 
+  const preloadSearch = () => {
+    void import('@/components/GlobalSearchBox');
+    void import('@/hooks/useGlobalSearch')
+      .then((module) => module.preloadGlobalSearchIndex())
+      .catch(() => undefined);
+  };
+
   const activateSearch = () => {
     setSearchActivated(true);
+    setSearchFocusSignal((count) => count + 1);
   };
 
   const searchTrigger = (
@@ -170,18 +183,24 @@ const LayoutComponent = () => {
       className={`search-trigger ${isMobile ? 'mobile-search-trigger' : ''}`}
       onClick={activateSearch}
       onFocus={activateSearch}
-      onMouseEnter={() => void import('@/components/GlobalSearchBox')}
+      onMouseEnter={preloadSearch}
       aria-label={text.searchPlaceholder}
     >
       <ShellIcon name="search" className="search-trigger-icon" />
       <span className="search-trigger-text">{text.searchPlaceholder}</span>
-      {!isMobile ? <kbd className="search-shortcut-pill" aria-hidden="true">⌘K</kbd> : null}
+      {!isMobile ? <kbd className="search-shortcut-pill" aria-hidden="true">{shortcutLabel}</kbd> : null}
     </button>
   );
 
   const searchBox = searchActivated ? (
     <Suspense fallback={<div className="search-loading-shell">{text.searching}</div>}>
-      <GlobalSearchBox autoFocus mobileOptimized={isMobile} />
+      <GlobalSearchBox
+        autoFocus
+        focusSignal={searchFocusSignal}
+        shortcutLabel={shortcutLabel}
+        mobileOptimized={isMobile}
+        onDismiss={isMobile ? () => setSearchActivated(false) : undefined}
+      />
     </Suspense>
   ) : searchTrigger;
 

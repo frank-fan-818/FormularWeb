@@ -31,6 +31,8 @@ export interface Circuit {
 export interface Race {
   season: string;
   round: string;
+  /** Only present on a complete, provider-counted season calendar. */
+  calendarTotal?: number;
   url: string;
   raceName: string;
   Circuit: Circuit;
@@ -158,6 +160,7 @@ export interface DriverPostRaceTelemetrySummary {
 export interface ChampionshipStanding {
   position: string;
   points: string;
+  wins?: string;
   standingsSnapshot?: { season: string; round: string };
 }
 
@@ -226,12 +229,14 @@ export interface SearchIndexEntry {
   subtitle: string;
   route: string;
   keywords: string[];
+  badge?: string;
   score?: number;
 }
 
 export interface SearchResultGroup {
   type: SearchEntityType;
   items: SearchIndexEntry[];
+  totalCount?: number;
 }
 
 export interface HistoryCareerSummary {
@@ -244,6 +249,8 @@ export interface HistoryCareerSummary {
 }
 
 export interface DriverSeasonHistoryItem {
+  standingsRound?: number;
+  seasonComplete?: boolean;
   season: string;
   position: string;
   points: number;
@@ -253,6 +260,8 @@ export interface DriverSeasonHistoryItem {
 }
 
 export interface ConstructorSeasonHistoryItem {
+  standingsRound?: number;
+  seasonComplete?: boolean;
   season: string;
   position: string;
   points: number;

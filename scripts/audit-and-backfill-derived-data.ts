@@ -1,19 +1,11 @@
 import 'dotenv/config';
 import { createClient } from '@supabase/supabase-js';
+import type { HistoryCareerSummary } from '../src/types/index.ts';
 import { readFileSync } from 'node:fs';
 import { preserveVerifiedDriverSummaries } from '../src/utils/verifiedDriverAdditions.ts';
-import type {
-  HistorySummarySourceData,
-  SummaryConstructorRow,
-  SummaryDriverRow,
-  SummaryQualifyingResultRow,
-  SummaryRaceResultRow,
-  SummaryRaceRow,
-} from '../src/utils/historySummaryAggregation.ts';
+import type { HistorySummarySourceData, SummaryRaceResultRow } from '../src/utils/historySummaryAggregation.ts';
 import { buildHistorySummaryPayloads } from '../src/utils/historySummaryAggregation.ts';
-import { loadF1DbOfficialStandings } from './f1db-official-standings.ts';
-
-const PAGE_SIZE = 1000;
+import { fetchAllRows, loadSummarySourceData, upsertInBatches } from './history-source.ts';
 
 interface ParsedArgs {
   apply: boolean;
@@ -153,62 +145,7 @@ function toPositionValue(value: string | number | null | undefined): number | nu
   return null;
 }
 
-async function fetchAllRows<T>(params: {
-  client: ReturnType<typeof createSupabaseAdminClient>;
-  table: string;
-  columns: string;
-  orderBy: string;
-}): Promise<T[]> {
-  const rows: T[] = [];
-
-  for (let from = 0; ; from += PAGE_SIZE) {
-    const { data, error } = await params.client
-      .from(params.table)
-      .select(params.columns)
-      .order(params.orderBy, { ascending: true })
-      .range(from, from + PAGE_SIZE - 1);
-
-    if (error) {
-      throw error;
-    }
-
-    const page = (data || []) as T[];
-    rows.push(...page);
-
-    if (page.length < PAGE_SIZE) {
-      return rows;
-    }
-  }
-}
-
-async function upsertInBatches<T extends Record<string, unknown>>(
-  client: ReturnType<typeof createSupabaseAdminClient>,
-  table: string,
-  rows: T[],
-  onConflict: string,
-): Promise<number> {
-  if (rows.length === 0) {
-    return 0;
-  }
-
-  let processed = 0;
-  for (let from = 0; from < rows.length; from += PAGE_SIZE) {
-    const batch = rows.slice(from, from + PAGE_SIZE);
-    const { error } = await client
-      .from(table)
-      .upsert(batch, { onConflict });
-
-    if (error) {
-      throw error;
-    }
-
-    processed += batch.length;
-  }
-
-  return processed;
-}
-
-async function updateRowsByKey<T extends Record<string, unknown>>(
+async function updateRowsByKey<T extends object>(
   client: ReturnType<typeof createSupabaseAdminClient>,
   table: string,
   rows: T[],
@@ -223,13 +160,13 @@ async function updateRowsByKey<T extends Record<string, unknown>>(
     const batch = rows.slice(from, from + 50);
     await Promise.all(batch.map(async (row) => {
       const keyValue = row[keyColumn];
-      const values = { ...row };
+      const values = Object.fromEntries(Object.entries(row));
       delete values[keyColumn];
 
       const { error } = await client
         .from(table)
         .update(values)
-        .eq(keyColumn, keyValue);
+        .eq(String(keyColumn), keyValue);
 
       if (error) {
         throw error;
@@ -355,53 +292,6 @@ function collectMissingIds<TId extends string>(baseIds: TId[], existingIds: TId[
   return baseIds.filter((id) => !existingSet.has(id));
 }
 
-async function loadSummarySourceData(
-  client: ReturnType<typeof createSupabaseAdminClient>,
-): Promise<HistorySummarySourceData> {
-  const officialStandings = loadF1DbOfficialStandings();
-  const [drivers, constructors, races, raceResults, qualifyingResults] = await Promise.all([
-    fetchAllRows<SummaryDriverRow>({
-      client,
-      table: 'drivers',
-      columns: 'driver_id,first_name,last_name,code,permanent_number,date_of_birth,nationality',
-      orderBy: 'driver_id',
-    }),
-    fetchAllRows<SummaryConstructorRow>({
-      client,
-      table: 'constructors',
-      columns: 'constructor_id,name,nationality',
-      orderBy: 'constructor_id',
-    }),
-    fetchAllRows<SummaryRaceRow>({
-      client,
-      table: 'races',
-      columns: 'id,season,round,date,time',
-      orderBy: 'id',
-    }),
-    fetchAllRows<SummaryRaceResultRow>({
-      client,
-      table: 'race_results',
-      columns: 'race_id,driver_id,constructor_id,position,points,status',
-      orderBy: 'id',
-    }),
-    fetchAllRows<SummaryQualifyingResultRow>({
-      client,
-      table: 'qualifying_results',
-      columns: 'race_id,driver_id,constructor_id,position',
-      orderBy: 'id',
-    }),
-  ]);
-
-  return {
-    drivers,
-    constructors,
-    races,
-    raceResults,
-    qualifyingResults,
-    ...officialStandings,
-  };
-}
-
 async function main(): Promise<void> {
   const options = parseArgs(process.argv.slice(2));
   if (options.help) {
@@ -416,8 +306,8 @@ async function main(): Promise<void> {
   const hasRaceDerivedColumns = await hasColumns(client, 'races', 'id,circuit_id,circuit_name,locality,country');
 
   console.log('Loading base rows...');
-  const [driversRaw, constructorsRaw, circuits, racesRaw, raceResults] = await Promise.all([
-    fetchAllRows<Record<string, unknown>>({
+  const [drivers, constructors, circuits, races, raceResults] = await Promise.all([
+    fetchAllRows<DriverBaseRow>({
       client,
       table: 'drivers',
       columns: hasDriverDerivedColumns
@@ -425,7 +315,7 @@ async function main(): Promise<void> {
         : 'driver_id',
       orderBy: 'driver_id',
     }),
-    fetchAllRows<Record<string, unknown>>({
+    fetchAllRows<ConstructorBaseRow>({
       client,
       table: 'constructors',
       columns: hasConstructorDerivedColumns
@@ -439,7 +329,7 @@ async function main(): Promise<void> {
       columns: 'circuit_id,name,locality,country',
       orderBy: 'circuit_id',
     }),
-    fetchAllRows<Record<string, unknown>>({
+    fetchAllRows<RaceBaseRow>({
       client,
       table: 'races',
       columns: hasRaceDerivedColumns
@@ -454,10 +344,6 @@ async function main(): Promise<void> {
       orderBy: 'id',
     }),
   ]);
-
-  const drivers = driversRaw as DriverBaseRow[];
-  const constructors = constructorsRaw as ConstructorBaseRow[];
-  const races = racesRaw as RaceBaseRow[];
 
   const driverAggregates = buildDriverAggregates(raceResults);
   const constructorAggregates = buildConstructorAggregates(raceResults);
@@ -584,15 +470,19 @@ async function main(): Promise<void> {
 
   console.log('\nApplying backfills...');
 
+  const driverPoints = new Map(payloads?.driverSummaries.map(row =>
+    [row.driver_id, (row.career_summary as HistoryCareerSummary).totalPoints]));
+  const constructorPoints = new Map(payloads?.constructorSummaries.map(row =>
+    [row.constructor_id, (row.career_summary as HistoryCareerSummary).totalPoints]));
   const driverUpdates = driverAggregates.map((item) => ({
     driver_id: item.driver_id,
-    total_points: item.total_points,
+    total_points: driverPoints.get(item.driver_id) ?? item.total_points,
     best_race_finish_position: item.best_race_finish_position,
   }));
 
   const constructorUpdates = constructorAggregates.map((item) => ({
     constructor_id: item.constructor_id,
-    total_points: item.total_points,
+    total_points: constructorPoints.get(item.constructor_id) ?? item.total_points,
     best_race_finish_position: item.best_race_finish_position,
   }));
 

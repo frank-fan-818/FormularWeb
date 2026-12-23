@@ -1,5 +1,6 @@
 import type { ConstructorStanding, DriverStanding, Race } from '@/types';
 import { getRacesByStatus } from '@/hooks/useRaceStatus';
+import { toRaceStartTimestamp } from './seasonCompletion';
 
 export interface SeasonSummary {
   totalRounds: number;
@@ -26,7 +27,15 @@ export function buildSeasonSummary(
   constructorStandings: ConstructorStanding[],
   now = new Date(),
 ): SeasonSummary {
-  const { completedRaces } = getRacesByStatus(races, now);
+  const { completedRaces, ongoingRace } = getRacesByStatus(races, now);
+  // A sprint may advance the standings before the GP. Require the new GP
+  // win as well before moving today's round to the completed list.
+  if (ongoingRace && (toRaceStartTimestamp(ongoingRace) ?? Infinity) <= now.getTime()
+    && driverStandings.every(row => row.standingsSnapshot?.season === ongoingRace.season
+      && row.standingsSnapshot.round === ongoingRace.round && /^\d+$/.test(row.wins))
+    && driverStandings.reduce((sum, row) => sum + Number(row.wins), 0) === Number(ongoingRace.round)) {
+    completedRaces.push(ongoingRace);
+  }
   const sortedCompletedRaces = [...completedRaces]
     .sort((a, b) => Number(a.round) - Number(b.round));
   const latestCompletedRace = sortedCompletedRaces[sortedCompletedRaces.length - 1] ?? null;

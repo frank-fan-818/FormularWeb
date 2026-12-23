@@ -21,13 +21,13 @@ function PredictionContent({ season, round }: RacePredictionSummaryProps) {
   const favourite = prediction?.candidates[0];
 
   if (loading) {
-    return <div className="home-prediction-strip is-loading" role="status">正在读取最新冠军预测...</div>;
+    return <div className="home-prediction-strip is-loading" role="status">正在读取最新分站胜者预测...</div>;
   }
 
   if (!prediction || !favourite) {
     return (
       <div className="home-prediction-strip is-empty">
-        <div><small>冠军预测</small><strong>{error ? '\u9884\u6d4b\u670d\u52a1\u6682\u65f6\u4e0d\u53ef\u7528' : '\u7b49\u5f85\u8d5b\u524d\u6570\u636e'}</strong></div>
+        <div><small>分站胜者预测</small><strong>{error ? '\u9884\u6d4b\u670d\u52a1\u6682\u65f6\u4e0d\u53ef\u7528' : '\u7b49\u5f85\u8d5b\u524d\u6570\u636e'}</strong></div>
         <span>数据齐备后自动发布</span>
       </div>
     );
@@ -37,7 +37,7 @@ function PredictionContent({ season, round }: RacePredictionSummaryProps) {
     <>
     <button type="button" className="home-prediction-strip" aria-haspopup="dialog" onClick={() => openDetails()}>
       <div>
-        <small>冠军预测 · {getRacePredictionPhaseLabel(prediction.phase)}</small>
+        <small>分站胜者预测 · {getRacePredictionPhaseLabel(prediction.phase)}</small>
         <strong>{formatPredictionDriverId(favourite.driverId)}</strong>
       </div>
       <b>{formatPredictionProbability(favourite.probability)}</b>
