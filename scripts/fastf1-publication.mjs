@@ -1,9 +1,10 @@
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { parseReplaySnapshot } from '../src/types/raceReplay.ts';
 import { isCompleteFastF1Payload, hasCompleteSplitTelemetry } from './fastf1-payload-completeness.ts';
 import { findIncompleteEligibleSessions } from './fastf1-manifest-policy.mjs';
 
-export async function loadCompleteSessions(root, season, round) {
+export async function loadCompleteSessions(root, season, round, replayOnly = false) {
   const sessions = [];
   const rejected = [];
   async function entries(directory) {
@@ -20,11 +21,27 @@ export async function loadCompleteSessions(root, season, round) {
       if (names.some((e) => e.isSymbolicLink())) throw new Error('Symlink in private export tree');
       for (const name of names.filter((e) => e.isFile() && /^(R|Q|S|SQ|SS|FP[123])\.json$/.test(e.name))) {
         const code = name.name.replace('.json', '');
+        if (replayOnly && (code !== 'R' || !names.some(e => e.name === 'R-replay.json' && e.isFile()))) continue;
         const key = `${year}/${entry.name}/${code}`;
         try {
           const expected = { season: year, round: entry.name, session: code };
           const bytes = await readFile(path.join(directory, name.name));
           const payload = JSON.parse(bytes);
+          if (replayOnly) {
+            const replay = await readFile(path.join(directory, 'R-replay.json'));
+            if (replay.length > 10485760) throw new Error('Replay too large');
+            const parsed = parseReplaySnapshot(JSON.parse(replay), year, entry.name);
+            const winner = payload.sessionResults.find(r => Number(r.position) === 1);
+            // Replay files contain their own position and car samples. Never publish
+            // the analytics snapshot or depend on its separate fastest-lap telemetry.
+            if (String(payload.season) !== year || String(payload.round) !== entry.name || payload.session !== 'R'
+                || !winner || Number(winner.laps) !== parsed.laps.length
+                || !parsed.cars.some(car => car.id === winner.driver && car.end.length === parsed.laps.length)) {
+              throw new Error('Replay classification mismatch');
+            }
+            sessions.push({ key: key + '-replay', files: [{ key: key + '-replay.json', bytes: replay }] });
+            continue;
+          }
           const files = [];
           let splitComplete = false;
           if (code === 'R' && names.some((e) => e.name === 'R-telemetry.json')) {

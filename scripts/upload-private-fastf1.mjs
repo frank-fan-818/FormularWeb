@@ -4,7 +4,8 @@ import { loadCompleteSessions, publishSessions } from './fastf1-publication.mjs'
 import { options, privateStore, storageError } from './private-fastf1-store.mjs';
 
 const args = options();
-const selected = await loadCompleteSessions(args.root, args.season, args.round);
+const replayOnly = process.argv.includes('--replay-only');
+const selected = await loadCompleteSessions(args.root, args.season, args.round, replayOnly);
 const store = args.dryRun ? null : privateStore();
 const result = await publishSessions(selected.sessions, async ({ key, bytes }) => {
   if (args.dryRun) return;
@@ -15,7 +16,7 @@ const result = await publishSessions(selected.sessions, async ({ key, bytes }) =
   if (!data || Buffer.compare(Buffer.from(await data.arrayBuffer()), bytes) !== 0) throw new Error('Verification mismatch: ' + key);
 });
 const report = { generatedAt: new Date().toISOString(), dryRun: args.dryRun, ...result, rejected: selected.rejected };
-if (args.season) {
+if (args.season && !replayOnly) {
   const directory = path.join(args.root, args.season);
   await mkdir(directory, { recursive: true });
   await writeFile(path.join(directory, 'publication-report.json'), JSON.stringify(report, null, 2));

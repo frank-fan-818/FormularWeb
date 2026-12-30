@@ -10,6 +10,7 @@ describe('route preload policy', () => {
     expect(getRoutePreloadKeys('/races/7')).toEqual(['raceLayout', 'raceResults']);
     expect(getRoutePreloadKeys('/races/7/info')).toEqual(['raceLayout', 'raceInfo']);
     expect(getRoutePreloadKeys('/races/7/race')).toEqual(['raceLayout', 'raceAnalysis']);
+    expect(getRoutePreloadKeys('/races/7/replay?season=2024')).toEqual(['raceLayout', 'raceReplay']);
     expect(getRoutePreloadKeys('/login')).toEqual(['login']);
     expect(getRoutePreloadKeys('/register')).toEqual(['register']);
     expect(getRoutePreloadKeys('/forgot-password')).toEqual(['forgotPassword']);

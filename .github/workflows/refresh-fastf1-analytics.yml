@@ -187,6 +187,29 @@ jobs:
           if [ -n "$ROUND" ]; then args+=(--round "$ROUND"); fi
           node scripts/upload-private-fastf1.mjs "${args[@]}"
 
+      - name: Prepare the latest missing race replay
+        id: replay
+        if: ${{ steps.storage.outcome == 'success' && steps.restore.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 9
+        env:
+          SEASON: ${{ steps.scope.outputs.season }}
+          ROUND: ${{ steps.scope.outputs.round }}
+        run: |
+          args=(--season "$SEASON" --input "$FASTF1_ROOT" --cache "$FASTF1_ROOT/cache" --next-missing)
+          if [ -n "$ROUND" ]; then args+=(--round "$ROUND"); fi
+          python scripts/export-race-replay.py "${args[@]}"
+
+      - name: Publish only verified race replays to private Storage
+        if: ${{ steps.replay.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 3
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SEASON: ${{ steps.scope.outputs.season }}
+        run: node scripts/upload-private-fastf1.mjs --season "$SEASON" --input "$FASTF1_ROOT" --replay-only
+
       - name: Verify all eligible analysis sessions are complete
         id: verify
         continue-on-error: true

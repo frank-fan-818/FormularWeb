@@ -21,6 +21,7 @@ describe('getRaceRouteSection', () => {
     expect(getRaceRouteSection('/races/3/results')).toBe('results');
     expect(getRaceRouteSection('/races/3/qualifying')).toBe('qualifying');
     expect(getRaceRouteSection('/races/3/race')).toBe('race');
+    expect(getRaceRouteSection('/races/3/replay')).toBe('replay');
     expect(getRaceRouteSection('/races/3/sprint')).toBe('sprint');
     expect(getRaceRouteSection('/races/3/info')).toBe('info');
   });

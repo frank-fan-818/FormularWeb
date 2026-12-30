@@ -1,7 +1,7 @@
 {
   "name": "formular-one-dashboard",
   "private": true,
-  "version": "1.9.0",
+  "version": "1.10.0",
   "packageManager": "npm@11.12.0",
   "type": "module",
   "engines": {
@@ -9,6 +9,8 @@
   },
   "scripts": {
     "dev": "vite",
+    "dev:replay": "node scripts/replay-demo.mjs",
+    "fastf1:export-replay": "python scripts/export-race-replay.py",
     "prebuild": "npm run fonts:sync",
     "build": "tsc && vite build",
     "media:check": "node --test ./scripts/f1-media-lib.test.mjs && node ./scripts/check-f1-media.mjs",
@@ -85,7 +87,7 @@
     "brace-expansion": "5.0.12",
     "source-map-js": "1.2.2",
     "@capacitor/cli": {
-      "tar": "8.0.5",
+      "tar": "8.2.3",
       "plist": "5.0.1"
     }
   },

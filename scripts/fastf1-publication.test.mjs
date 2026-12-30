@@ -26,6 +26,27 @@ function gitBash() {
 const qualifying = { season: '2026', round: '13', session: 'Q', generatedAt: '2026-09-06T12:00:00Z',
   sessionResults: [{}], lapTimeSeries: [{}], tyreStrategies: [{}], qualifyingAnalysis: { bestLaps: [{}] } };
 
+test('private replay publication checks identity and timing without republishing analytics', async t => {
+  const root = await mkdtemp(path.join(tmpdir(), 'race-replay-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const dir = path.join(root, '2024/1');
+  await mkdir(dir, { recursive: true });
+  const identity = { season:'2024', round:'1', session:'R' };
+  const car = {
+    id:'AAA', name:'A', team:'Ferrari', grid:1, end:[1], finish:1, retired:false, dns:false,
+    pit:[], tyres:[], feed:[[0,1,null,null]], lapTimes:[1], samples:Buffer.alloc(40).toString('base64'),
+  };
+  const replay = { ...identity, version:1, cars:[car,{...car,id:'BBB'}], step:0.25, duration:1, flags:[],
+    laps:[1], track:Array.from({ length:20 }, (_,i)=>[i,i]), pit:[], turns:[] };
+  await writeFile(path.join(dir,'R.json'), JSON.stringify({...identity,sessionResults:[{driver:'AAA',position:1,laps:1}]}));
+  const select = () => loadCompleteSessions(root, '2024', '1', true);
+  await writeFile(path.join(dir,'R-replay.json'),JSON.stringify(replay));
+  assert.deepEqual((await select()).sessions[0].files.map(f=>f.key),['2024/1/R-replay.json']);
+  assert.equal((await loadCompleteSessions(root,'2024','1')).sessions.length,0);
+  await writeFile(path.join(dir,'R-replay.json'),JSON.stringify({...replay,round:'2'}));
+  assert.equal((await select()).rejected.length,1);
+});
+
 test('a rejected database row does not stop other session imports', async () => {
   const seen = [];
   const result = await importIndependently([{ season: 2026, round: 13, session: 'R' }, { season: 2026, round: 13, session: 'Q' }], async (row) => {
