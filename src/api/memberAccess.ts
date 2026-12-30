@@ -16,7 +16,7 @@ export async function requireMemberSession() {
 }
 
 export function privateAnalyticsUrl(season: string, round: string, session: string): string {
-  if (!/^\d{4}$/.test(season) || !/^[1-9]\d*$/.test(round) || !/^(R|Q|S|SQ|SS|FP1|FP2|FP3)(-telemetry)?$/.test(session)) {
+  if (!/^\d{4}$/.test(season) || !/^[1-9]\d*$/.test(round) || !/^(?:R-replay|(?:R|Q|S|SQ|SS|FP1|FP2|FP3)(?:-telemetry)?)$/.test(session)) {
     throw new Error('Invalid analysis identity');
   }
   return new URL(`/storage/v1/object/authenticated/fastf1-private/${season}/${round}/${session}.json`, import.meta.env.VITE_SUPABASE_URL).href;

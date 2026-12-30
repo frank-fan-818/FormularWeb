@@ -9,11 +9,13 @@ const store = privateStore();
 await mkdir(args.root, { recursive: true });
 const staging = await mkdtemp(path.join(args.root, '.restore-'));
 let restored = 0;
+const replayRounds = [];
 try {
   const rounds = await listAll(store, args.season);
   for (const round of rounds.filter((r) => /^[1-9]\d*$/.test(r.name) && (!args.round || r.name === args.round))) {
     const prefix = `${args.season}/${round.name}`;
     for (const file of await listAll(store, prefix)) {
+      if (file.name === 'R-replay.json') replayRounds.push(round.name);
       if (!/^(R|Q|S|SQ|SS|FP[123])(-telemetry)?\.json$/.test(file.name)) continue;
       const key = `${prefix}/${file.name}`;
       const { data, error } = await store.download(key);
@@ -31,6 +33,8 @@ try {
     }
     restored += 1;
   }
+  // Keep only the index. Large replays are independent of the analytics restore.
+  await writeFile(path.join(args.root, 'existing-replays.json'), JSON.stringify(replayRounds));
   process.stdout.write(JSON.stringify({ restored, rejected: selected.rejected }) + '\n');
 } finally {
   if (path.dirname(staging) !== args.root) throw new Error('Unsafe staging directory');

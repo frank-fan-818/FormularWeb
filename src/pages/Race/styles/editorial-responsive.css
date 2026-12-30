@@ -199,6 +199,13 @@
   .race-session-tab-label span { font-size: 12px; }
 }
 
+@media (max-width: 575px) {
+  .race-subpage-tabs.has-replay .race-command-tab-label > .anticon { display: none; }
+  .race-subpage-tabs.has-replay .ant-tabs-tab { padding: 0 clamp(4px, 1.5vw, 8px) !important; }
+  .race-subpage-tabs.has-replay .ant-tabs-nav-list { min-width: 100%; justify-content: space-between; }
+  .race-subpage-tabs.has-replay .race-command-tab-label strong { font-size: 12px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .race-command,
   .race-page-intro,

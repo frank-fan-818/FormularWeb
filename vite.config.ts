@@ -431,6 +431,7 @@ export default defineConfig({
     },
   },
   server: {
+    fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/data/private-fastf1/**', '**/f1_cache/**'] },
     port: 3000,
     open: false,
     proxy: { ...f1ApiProxy, ...newsFeedProxy },

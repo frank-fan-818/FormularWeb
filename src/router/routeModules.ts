@@ -8,6 +8,7 @@ export const routeModules = {
   raceResults: () => import('@/pages/Race/RaceResults'),
   raceQualifying: () => import('@/pages/Race/RaceQualifying'),
   raceAnalysis: () => import('@/pages/Race/RaceAnalysis'),
+  raceReplay: () => import('@/pages/Race/RaceReplay'),
   raceSprint: () => import('@/pages/Race/RaceSprint'),
   raceInfo: () => import('@/pages/Race/RaceInfo'),
   drivers: () => import('@/pages/Drivers'),

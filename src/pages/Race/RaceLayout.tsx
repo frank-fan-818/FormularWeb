@@ -1,13 +1,14 @@
 import { Suspense, useMemo } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from '@/i18n';
-import { Button, Card, Tabs } from 'antd';
+import { Button, Tabs } from 'antd';
 import {
   ArrowLeftOutlined,
   BarChartOutlined,
   CalendarOutlined,
   CompassOutlined,
   FundProjectionScreenOutlined,
+  PlayCircleOutlined,
   ThunderboltOutlined,
   TrophyOutlined,
 } from '@ant-design/icons';
@@ -53,6 +54,7 @@ const InnerLayout = () => {
     || availableDbSessions.includes('S');
   const isSprintWeekend = hasSprint || hasSprintQualifying;
   const routeTab = getRaceRouteSection(location.pathname);
+  const showReplay = routeTab === 'replay' || (activeWeekendMode === 'post' && Number(season) >= 2022);
   const activeSessionErrorKey = routeTab === 'qualifying' && sessionLoadErrors.sprintQualifying
     ? 'sprintQualifying'
     : routeTab;
@@ -108,16 +110,14 @@ const InnerLayout = () => {
         >
           {t('back')}
         </Button>
-        <Card>
-          <p>{t('notFound')}</p>
-        </Card>
+        <div className="race-load-error" role="status">{t('notFound')}</div>
       </div>
     );
   }
 
   return (
     <div className="race-detail-page">
-      <section className="race-command" aria-labelledby="race-command-title">
+      {routeTab !== 'replay' && <section className="race-command" aria-labelledby="race-command-title">
         <div className="race-command-utility">
           <Button
             type="text"
@@ -176,7 +176,7 @@ const InnerLayout = () => {
             ) : null}
           </div>
         ) : null}
-      </section>
+      </section>}
 
       {raceLoadError ? (
         <div className="race-partial-notice" role="status">
@@ -199,7 +199,7 @@ const InnerLayout = () => {
       ) : null}
 
       <Tabs
-        className="race-subpage-tabs"
+        className={showReplay ? 'race-subpage-tabs has-replay' : 'race-subpage-tabs'}
         activeKey={routeTab}
         onChange={(key) => {
           navigate(`/races/${raceInfo.round}/${key}${location.search}`, { replace: true });
@@ -217,6 +217,9 @@ const InnerLayout = () => {
             key: 'race',
             label: tabLabel('race', <FundProjectionScreenOutlined />, '比赛解读'),
           },
+          ...(showReplay
+            ? [{ key: 'replay', label: tabLabel('replay', <PlayCircleOutlined />, '比赛回放') }]
+            : []),
           ...(hasSprint ? [{
             key: 'sprint' as const,
             label: tabLabel('sprint', <ThunderboltOutlined />, '冲刺周末'),

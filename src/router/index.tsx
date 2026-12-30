@@ -33,6 +33,7 @@ const RaceLayout = lazy(routeModules.raceLayout);
 const RaceResults = lazy(routeModules.raceResults);
 const RaceQualifying = lazy(routeModules.raceQualifying);
 const RaceAnalysis = lazy(routeModules.raceAnalysis);
+const RaceReplay = lazy(routeModules.raceReplay);
 const RaceSprint = lazy(routeModules.raceSprint);
 const RaceInfo = lazy(routeModules.raceInfo);
 const Drivers = lazy(routeModules.drivers);
@@ -99,6 +100,14 @@ const AppRoutes = () => (
           element={withSuspense(
             <ErrorBoundary>
               <MemberAccess feature="圈速、遥测与策略分析"><RaceAnalysis /></MemberAccess>
+            </ErrorBoundary>,
+          )}
+        />
+        <Route
+          path="replay"
+          element={withSuspense(
+            <ErrorBoundary>
+              <MemberAccess feature="比赛回放"><RaceReplay /></MemberAccess>
             </ErrorBoundary>,
           )}
         />

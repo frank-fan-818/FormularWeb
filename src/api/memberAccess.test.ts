@@ -46,6 +46,8 @@ describe('authenticated data transport', () => {
   });
   it('uses authenticated storage paths and rejects path injection', () => {
     expect(privateAnalyticsUrl('2026', '1', 'R-telemetry')).toContain('/storage/v1/object/authenticated/fastf1-private/2026/1/R-telemetry.json');
+    expect(privateAnalyticsUrl('2024', '16', 'R-replay')).toContain('/storage/v1/object/authenticated/fastf1-private/2024/16/R-replay.json');
+    expect(() => privateAnalyticsUrl('2024', '16', 'Q-replay')).toThrow();
     expect(() => privateAnalyticsUrl('../2026', '1', 'R')).toThrow();
   });
 });

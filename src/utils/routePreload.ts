@@ -18,6 +18,7 @@ const raceSectionModules: Record<string, RouteModuleKey> = {
   results: 'raceResults',
   qualifying: 'raceQualifying',
   race: 'raceAnalysis',
+  replay: 'raceReplay',
   sprint: 'raceSprint',
   info: 'raceInfo',
 };
