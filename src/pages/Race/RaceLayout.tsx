@@ -1,7 +1,7 @@
 import { Suspense, useMemo } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from '@/i18n';
-import { Button, Card, Tabs } from 'antd';
+import { Button, Tabs } from 'antd';
 import {
   ArrowLeftOutlined,
   BarChartOutlined,
@@ -110,9 +110,7 @@ const InnerLayout = () => {
         >
           {t('back')}
         </Button>
-        <Card>
-          <p>{t('notFound')}</p>
-        </Card>
+        <div className="race-load-error" role="status">{t('notFound')}</div>
       </div>
     );
   }
